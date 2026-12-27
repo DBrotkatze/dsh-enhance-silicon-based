@@ -63,7 +63,7 @@ async function createDirectoryLink(target, fromPath) {
   } catch (error) {
     // A filesystem without junction support may still accept a directory
     // symbolic link when Developer Mode or elevation is available.
-    if (!['EPERM', 'EINVAL', 'ENOTSUP'].includes(error?.code)) throw error
+    if (!['EACCES', 'EPERM', 'EINVAL', 'ENOSYS', 'ENOTSUP', 'UNKNOWN'].includes(error?.code)) throw error
     try {
       if ((await lstat(fromPath).catch(() => null)) !== null) throw error
       await symlink(target, fromPath, 'dir')

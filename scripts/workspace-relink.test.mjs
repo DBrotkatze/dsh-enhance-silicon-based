@@ -8,14 +8,14 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
 import test from 'node:test'
 import { ACK_PATH, REPORTS_PATH, apply } from '../packages/workspace-relink-silicon-based/index.js'
 import { createAccessHandler, scanMovedWorkspaces } from '../packages/workspace-relink-silicon-based/host/handler.js'
 import { RelinkError, relinkFolder } from '../packages/workspace-relink-silicon-based/host/relink.js'
 import { createReports } from '../packages/workspace-relink-silicon-based/host/reports.js'
-import { findMovedDirectories, samePath } from '../packages/workspace-relink-silicon-based/host/search.js'
+import { defaultSearchRoots, findMovedDirectories, samePath } from '../packages/workspace-relink-silicon-based/host/search.js'
 import { DICTIONARIES, noticeHold, noticeText } from '../packages/workspace-relink-silicon-based/src/locale.js'
 
 async function withTemp(run) {
@@ -222,6 +222,56 @@ test('search matches the same folder name on another root and reports all matche
   await mkdir(join(root, '面包哥项目'))
   const rootMatch = await findMovedDirectories(oldPath, { roots: [root], rootOnly: true, timeoutMs: 5000 })
   assert.equal(rootMatch.candidates.length, 1)
+}))
+
+test('default search roots are existing directories and cover home and standard temp roots', () => {
+  const roots = defaultSearchRoots()
+  assert.ok(roots.length > 0)
+  for (const root of roots) {
+    assert.equal(isAbsolute(root), true)
+    assert.equal(existsSync(root), true)
+  }
+  if (process.platform !== 'win32') {
+    assert.equal(roots.some(root => samePath(root, homedir())), true)
+    assert.equal(roots.some(root => samePath(root, '/tmp')), true)
+    // The filesystem root itself is never searched: a project named "home"
+    // or "etc" must not be mistaken for a system directory.
+    assert.equal(roots.includes('/'), false)
+  }
+})
+
+test('POSIX startup search finds a direct child of a default temp root', { skip: process.platform === 'win32' }, async () => {
+  const unique = `dsh-workspace-relink-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const target = join('/tmp', unique)
+  await mkdir(target)
+  try {
+    const oldPath = join('/tmp', 'missing-parent', unique)
+    const found = await findMovedDirectories(oldPath, { rootOnly: true, timeoutMs: 5000 })
+    assert.equal(found.candidates.length, 1)
+    assert.equal(samePath(found.candidates[0], await realpath(target)), true)
+  } finally {
+    await rm(target, { recursive: true, force: true })
+  }
+})
+
+test('search never returns a mounted volume root as the moved project', () => withTemp(async root => {
+  const base = join(root, 'Volumes')
+  const volume = join(base, 'USB')
+  await mkdir(volume, { recursive: true })
+  const oldPath = join(root, 'Desktop', 'USB')
+
+  const found = await findMovedDirectories(oldPath, { roots: [base, volume], timeoutMs: 5000 })
+  assert.deepEqual(found.candidates, [])
+}))
+
+test('search rejects system and cache directory names even at a search root', () => withTemp(async root => {
+  const searchRoot = join(root, 'D')
+  const target = join(searchRoot, 'node_modules')
+  await mkdir(target, { recursive: true })
+  const oldPath = join(root, 'Desktop', 'node_modules')
+
+  const found = await findMovedDirectories(oldPath, { roots: [searchRoot], timeoutMs: 5000 })
+  assert.deepEqual(found.candidates, [])
 }))
 
 test('relink restores the old path without rewriting the session and moves workspace membership', () => withTemp(async root => {
