@@ -9,7 +9,8 @@ export default {
   inject: ['slots', 'locale', 'configForms'],
   apply(ctx) {
     ctx.effect(() => ctx.locale.register(name, dictionaries), `${name}: dictionaries`)
-    ctx.effect(() => installFocusReporter(), `${name}: focus reports`)
-    registerPluginSettings(ctx)
+    const form = ctx.configForms.get(name)
+    ctx.effect(() => installFocusReporter(form), `${name}: focus reports`)
+    registerPluginSettings(ctx, form)
   },
 }

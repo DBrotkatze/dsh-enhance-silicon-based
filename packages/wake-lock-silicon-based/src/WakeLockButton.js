@@ -138,8 +138,7 @@ export function WakeLockButton({ t, notify }) {
           : state.mode === 'agent'
             ? t('statusStandby')
             : t('statusInactive')
-  const label = `${t('button')} · ${statusText}`
-  const disabledReason = state.supported ? undefined : t('unsupportedHint')
+  const label = `${t('button')} · ${state.supported ? statusText : t('unsupportedHint')}`
   const lit = state.supported && (state.mode !== 'off' || state.display || state.active)
   const steaming = state.supported && (state.mode === 'always' || state.display)
   const statusKey = !state.supported ? 'unsupported'
@@ -149,9 +148,9 @@ export function WakeLockButton({ t, notify }) {
           : 'inactive'
 
   const items = [
-    { id: 'always', label: optionNode(t('modeAlways'), t('modeAlwaysDesc')), disabled: !state.supported, disabledReason },
-    { id: 'agent', label: optionNode(t('modeAgent'), t('modeAgentDesc')), disabled: !state.supported, disabledReason },
-    { id: 'off', label: optionNode(t('modeOff'), t('modeOffDesc')), disabled: !state.supported, disabledReason },
+    { id: 'always', label: optionNode(t('modeAlways'), t('modeAlwaysDesc')), disabled: !state.supported },
+    { id: 'agent', label: optionNode(t('modeAgent'), t('modeAgentDesc')), disabled: !state.supported },
+    { id: 'off', label: optionNode(t('modeOff'), t('modeOffDesc')), disabled: !state.supported },
   ]
 
   const trigger = h(Button, {

@@ -37,7 +37,7 @@ export function installNotificationObservers(ctx, options) {
 
   const wasRunning = new WeakSet()
   const sessionState = new WeakMap()
-  const timers = new Set()
+  const pendingClears = new Set()
   let disposed = false
 
   const warn = (message, error) => logger?.warn?.(`notifications: ${message}`, error)
@@ -59,7 +59,7 @@ export function installNotificationObservers(ctx, options) {
       // An unavailable title service falls through to local state.
     }
     const state = session ? sessionState.get(session) : undefined
-    if (state?.userText) return cleanText(state.userText, 40)
+    if (state?.userText) return state.userText
     const id = String(session?.id ?? '')
     return id ? `会话 ${id.slice(0, 8)}` : ''
   }
@@ -100,27 +100,21 @@ export function installNotificationObservers(ctx, options) {
     }
   }
 
-  function afterPending(request, buildNotice, enabledField) {
-    let settled = false
-    let timer
+  function afterPending(signal, pending, buildNotice) {
+    if (disposed || signal?.aborted) return
     const clear = () => {
-      settled = true
+      if (!pendingClears.delete(clear)) return
       clearTimeout(timer)
-      timers.delete(timer)
-      request?.signal?.removeEventListener?.('abort', clear)
+      signal?.removeEventListener('abort', clear)
     }
-    const arm = () => {
-      if (disposed || settled || request?.signal?.aborted) return
-      timer = setTimeout(() => {
-        timers.delete(timer)
-        if (disposed || settled || request?.signal?.aborted) return
-        send(buildNotice, enabledField)
-      }, delayMs)
-      timer.unref?.()
-      timers.add(timer)
-      request?.signal?.addEventListener?.('abort', clear, { once: true })
-    }
-    return { arm, clear }
+    const timer = setTimeout(() => {
+      clear()
+      if (!signal?.aborted) send(buildNotice, 'input')
+    }, delayMs)
+    timer.unref?.()
+    pendingClears.add(clear)
+    signal?.addEventListener('abort', clear, { once: true })
+    Promise.resolve(pending).then(clear, clear)
   }
 
   const disposers = []
@@ -129,16 +123,14 @@ export function installNotificationObservers(ctx, options) {
   disposers.push(ctx.on('approval/request', (request, next) => {
     const pending = next()
     try {
-      const waiter = afterPending(request, () => {
+      afterPending(request.signal, pending, () => {
         const session = request.agent?.session
         return approvalNotice({
           toolName: request.toolName,
           reason: request.displayReason ?? request.reason,
           sessionTitle: sessionTitle(session),
         })
-      }, 'input')
-      waiter.arm()
-      Promise.resolve(pending).then(waiter.clear, waiter.clear)
+      })
     } catch (error) {
       warn('could not schedule the approval notification', error)
     }
@@ -148,12 +140,10 @@ export function installNotificationObservers(ctx, options) {
   disposers.push(ctx.on('user-questions/request', (request, next) => {
     const pending = next()
     try {
-      const waiter = afterPending(request, () => questionNotice({
+      afterPending(request.signal, pending, () => questionNotice({
         questions: request.questions,
         sessionTitle: sessionTitle(request.agent?.session),
-      }), 'input')
-      waiter.arm()
-      Promise.resolve(pending).then(waiter.clear, waiter.clear)
+      }))
     } catch (error) {
       warn('could not schedule the question notification', error)
     }
@@ -163,16 +153,15 @@ export function installNotificationObservers(ctx, options) {
   disposers.push(ctx.on('session/event', (session, event) => {
     try {
       if (!session || !event) return
-      const state = stateOf(session)
-      if (event.type === 'user/message') {
-        if (!state.userText && event.data?.source?.kind === 'user') {
-          state.userText = contentText(event.data?.content)
-        }
+      if (event.type === 'user/message' && event.data?.source?.kind === 'user') {
+        const state = stateOf(session)
+        if (!state.userText) state.userText = cleanText(contentText(event.data.content), 40)
       } else if (event.type === 'turn/start') {
+        const state = stateOf(session)
         state.turnEnd = undefined
         state.claimedUser = false
       } else if (event.type === 'turn/end') {
-        state.turnEnd = event.data?.reason
+        stateOf(session).turnEnd = event.data?.reason
       }
     } catch (error) {
       warn('could not follow the session log', error)
@@ -219,14 +208,17 @@ export function installNotificationObservers(ctx, options) {
       const state = sessionState.get(session)
       // The blocked goal has already been reported.
       if (state?.goalBlocked) return
-      const kind = state?.turnEnd?.kind
+      const reason = state?.turnEnd
+      if (!reason) return
+      state.turnEnd = undefined
+      const kind = reason.kind
       if (kind === 'completed') {
         if (goalContinues(agent)) return
         send(() => completionNotice({ sessionTitle: sessionTitle(session) }), 'completed')
       } else if (kind === 'error') {
         send(() => errorNotice({
           sessionTitle: sessionTitle(session),
-          message: state.turnEnd?.error?.message ?? '',
+          message: reason.error?.message ?? '',
         }), 'errors')
       } else if (kind === 'max-tokens') {
         send(() => stoppedNotice({
@@ -244,8 +236,7 @@ export function installNotificationObservers(ctx, options) {
 
   return function dispose() {
     disposed = true
-    for (const timer of timers) clearTimeout(timer)
-    timers.clear()
+    for (const clear of pendingClears) clear()
     for (const dispose of disposers) {
       try { dispose?.() } catch { /* already unloaded */ }
     }

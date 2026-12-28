@@ -2,30 +2,33 @@
  * notifications 插件测试: 设置、通知文案、跨平台命令构造、事件观察与生命周期。
  * 运行: node --test scripts/notifications.test.mjs
  *
- * 用例索引（15，供快速定位）：
+ * 用例索引（16，供快速定位）：
  *   1. 默认开关与实时 Host Config 读取
  *   2. 授权、选择、完成与出错文案只含本地展示文本
  *   3. 三个平台的系统通知命令构造与文本转义
  *   4. 通知器吞掉发送失败并且只警告一次
  *   5. 审批/选择请求在等待期内才通知，且不改变 waterfall 结果
- *   6. 完成通知依据顶层会话的 turn/end 结果与最后一条助手文本
+ *   6. 完成通知只消费一次顶层会话的 turn/end 结果
  *   7. 子智能体、取消、关闭的开关与卸载都不会产生通知
  *   8. 真实 Cordis waterfall 中 prepend 观察者先于会认领请求的应答者运行
- *   9. 客户端在顶部注册通知标签页、五个开关和声音下拉框
+ *   9. 客户端在通知插件页注册五个开关和声音下拉框
  *  10. Host apply 把观察器与聚焦路由挂到当前插件生命周期
  *  11. 聚焦报告在本进程内生效并随时间失效，路由只接受规范请求
- *  12. 客户端聚焦上报在未聚焦时继续心跳，并始终使用 keepalive
+ *  12. 客户端只刷新聚焦状态，隐藏或无需过滤时停止心跳
  *  13. 自动续跑的目标只在真正停下时通知，中途每一轮不算完成
  *  14. 输出达到上限或用户消息被拦截时提示任务已停止
  *  15. Windows PowerShell 把任意通知文本当作数据载入，不执行其中的命令
+ *  16. 真实 DSH 轮次完成、停止与出错时按焦点状态发出通知，卸载后静默
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { getEventListeners } from 'node:events'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
+import { withRuntime } from './runtime-fixture.mjs'
 import {
   approvalNotice, cleanText, completionNotice, contentText, errorNotice,
   localizedText, questionNotice, stoppedNotice,
@@ -114,8 +117,9 @@ test('1. 默认开关与实时 Host Config 读取', () => {
   const config = Config({ completed: false })
   assert.equal(readSettings(config).completed, false)
   assert.equal(normalizeSound(undefined), 'system')
-  assert.equal(normalizeSound(false), 'off')
-  assert.equal(normalizeSound(true), 'system')
+  assert.equal(normalizeSound('off'), 'off')
+  assert.equal(normalizeSound('unknown'), 'system')
+  assert.throws(() => Config({ sound: false }))
   assert.equal(normalizeSound('silicon'), 'silicon')
 })
 
@@ -123,6 +127,8 @@ test('2. 授权、选择、完成与出错文案只含本地展示文本', () =>
   assert.equal(cleanText('  a\n b  '), 'a b')
   assert.equal(cleanText('123456', 4), '123…')
   assert.equal(cleanText('ab😀cd', 4), 'ab😀…', '截断按字符计，不拆开 emoji')
+  assert.equal(cleanText('😀'.repeat(4), 4), '😀'.repeat(4))
+  assert.equal(cleanText('😀'.repeat(10_000), 4), '😀😀😀…')
   assert.equal(cleanText('\u001b[31mfail\u001b[0m\u0007 x\ud83d'), 'fail x')
   assert.equal(localizedText({ en: 'English', zh: '中文' }), '中文')
   assert.equal(localizedText({ en: 'English' }), 'English')
@@ -295,9 +301,12 @@ test('5. 审批/选择请求在等待期内才通知，且不改变 waterfall �
   bus.on('approval/request', () => pending)
   const request = {
     agent: { session: session() }, toolName: 'bash', reason: '需要写入工作区',
+    signal: new AbortController().signal,
   }
   const result = runWaterfall(bus, 'approval/request', request, 'unavailable')
+  assert.equal(getEventListeners(request.signal, 'abort').length, 1)
   await wait(20)
+  assert.equal(getEventListeners(request.signal, 'abort').length, 0, '通知发出即释放监听，无需等待审批结果')
   assert.equal(notices.length, 1)
   assert.equal(notices[0].title, '需要你的审批')
   assert.match(notices[0].body, /bash/)
@@ -312,6 +321,7 @@ test('5. 审批/选择请求在等待期内才通知，且不改变 waterfall �
   const quick = fixture()
   quick.bus.on('approval/request', () => Promise.resolve('rejected'))
   assert.equal(await runWaterfall(quick.bus, 'approval/request', request, 'unavailable'), 'rejected')
+  assert.equal(getEventListeners(request.signal, 'abort').length, 0)
   await wait(20)
   assert.equal(quick.notices.length, 0)
 
@@ -331,7 +341,7 @@ test('5. 审批/选择请求在等待期内才通知，且不改变 waterfall �
   assert.equal(await q, '{}')
 })
 
-test('6. 完成通知依据顶层会话的 turn/end 结果与最后一条助手文本', async () => {
+test('6. 完成通知只消费一次顶层会话的 turn/end 结果', async () => {
   const { bus, notices, settings } = fixture({ services: { sessionTitle: { get: () => ({ title: '修复构建' }) } } })
   const s = session()
   const agent = { session: s }
@@ -347,6 +357,8 @@ test('6. 完成通知依据顶层会话的 turn/end 结果与最后一条助手�
   assert.doesNotMatch(notices[0].body, /已修复并运行测试。/)
 
   // A repeated idle without an intervening running state is not a completion.
+  bus.emit('agent/status', { agent, status: 'idle' })
+  bus.emit('agent/status', { agent, status: 'running' })
   bus.emit('agent/status', { agent, status: 'idle' })
   await Promise.resolve()
   assert.equal(notices.length, 1)
@@ -425,8 +437,11 @@ test('7. 子智能体、取消、关闭的开关与卸载都不会产生通知',
 
   const disposed = fixture()
   disposed.bus.on('approval/request', () => new Promise(() => {}))
-  runWaterfall(disposed.bus, 'approval/request', { agent: { session: session() }, toolName: 'bash' }, 'unavailable')
+  const signal = new AbortController().signal
+  runWaterfall(disposed.bus, 'approval/request', { agent: { session: session() }, toolName: 'bash', signal }, 'unavailable')
+  assert.equal(getEventListeners(signal, 'abort').length, 1)
   disposed.dispose()
+  assert.equal(getEventListeners(signal, 'abort').length, 0)
   await wait(20)
   assert.equal(disposed.notices.length, 0)
 
@@ -484,6 +499,7 @@ test('9. 客户端在通知插件页注册五个开关和声音下拉框', async
     useMemo: fn => fn(),
   }
   const primitives = {
+    Button: 'Button',
     IconChevronDownOutlineRegular: 'IconChevronDownOutlineRegular',
     Menu: 'Menu',
     Switch: 'Switch',
@@ -495,7 +511,7 @@ test('9. 客户端在通知插件页注册五个开关和声音下拉框', async
   let language = 'zh'
   let entry
   const setCalls = []
-  const formSnapshot = { status: 'ready', value: { sound: 'system' } }
+  const formSnapshot = { status: 'ready', writable: true, value: { sound: 'system' } }
   const form = {
     getSnapshot: () => formSnapshot,
     subscribe: () => () => {},
@@ -556,10 +572,19 @@ test('9. 客户端在通知插件页注册五个开关和声音下拉框', async
   assert.deepEqual(nodes.filter(node => node.type === 'Switch').map(node => node.props.label),
     ['启用通知', '智能体任务完成', '智能体需要输入', '任务出错', '聚焦时通知'])
   const menu = nodes.find(node => node.type === 'Menu')
+  assert.equal(menu.props.anchor.type, 'Button')
+  assert.equal(menu.props.anchor.props['aria-label'], '播放提示音 系统默认值')
   assert.equal(menu.props.selectedId, 'system')
   assert.deepEqual(Array.from(menu.props.items, item => item.label), ['关闭', '系统默认值', '硅基'])
   menu.props.onSelect('silicon')
   await Promise.resolve()
+  assert.deepEqual(setCalls, [['sound', 'silicon']])
+  formSnapshot.writable = false
+  const readOnly = render()
+  assert.ok(readOnly.filter(node => node.type === 'Switch').every(node => node.props.disabled))
+  const readOnlyMenu = readOnly.find(node => node.type === 'Menu')
+  assert.equal(readOnlyMenu.props.anchor.props.disabled, true)
+  readOnlyMenu.props.onSelect('off')
   assert.deepEqual(setCalls, [['sound', 'silicon']])
   language = 'en'
   const english = render()
@@ -568,7 +593,7 @@ test('9. 客户端在通知插件页注册五个开关和声音下拉框', async
     ['Off', 'System default', 'Silicon-based'])
 })
 
-test('10. Host apply 把四个观察器与聚焦路由挂到当前插件生命周期', () => {
+test('10. Host apply 把观察器与聚焦路由挂到当前插件生命周期', () => {
   const listeners = []
   let effects = 0
   const routes = []
@@ -644,7 +669,7 @@ test('11. 聚焦报告在本进程内生效并随时间失效，路由只接受�
   assert.equal(windows.isFocused(), false)
 })
 
-test('12. 客户端聚焦上报在未聚焦时继续心跳，并始终使用 keepalive', async () => {
+test('12. 客户端只刷新聚焦状态，隐藏或无需过滤时停止心跳', () => {
   const original = {
     document: globalThis.document,
     addEventListener: globalThis.addEventListener,
@@ -658,16 +683,27 @@ test('12. 客户端聚焦上报在未聚焦时继续心跳，并始终使用 kee
   let nextTimer = 1
   let hasFocus = false
   let dispose
+  const page = new EventTarget()
+  const settings = { ...allOn }
+  let settingsChanged
+  const form = {
+    getSnapshot: () => ({ value: settings }),
+    subscribe(listener) { settingsChanged = listener; return () => { settingsChanged = undefined } },
+  }
+  const heartbeat = () => {
+    assert.equal(timers.size, 1)
+    const [id, fn] = timers.entries().next().value
+    timers.delete(id)
+    fn()
+  }
 
   try {
-    globalThis.document = {
+    globalThis.document = Object.assign(new EventTarget(), {
       visibilityState: 'visible',
       hasFocus: () => hasFocus,
-      addEventListener() {},
-      removeEventListener() {},
-    }
-    globalThis.addEventListener = () => {}
-    globalThis.removeEventListener = () => {}
+    })
+    globalThis.addEventListener = page.addEventListener.bind(page)
+    globalThis.removeEventListener = page.removeEventListener.bind(page)
     globalThis.fetch = async (url, options) => {
       calls.push({ url, options })
       return { ok: true }
@@ -679,40 +715,51 @@ test('12. 客户端聚焦上报在未聚焦时继续心跳，并始终使用 kee
     }
     globalThis.clearTimeout = (id) => { timers.delete(id) }
 
-    dispose = installFocusReporter()
-    await Promise.resolve()
+    dispose = installFocusReporter(form)
+    heartbeat()
+    assert.equal(calls.length, 0, '失焦无需发请求')
+    hasFocus = true
+    heartbeat()
     assert.equal(calls.length, 1)
     assert.equal(calls[0].url, 'api/notifications-silicon-based/focus')
     assert.equal(calls[0].options.keepalive, true)
     const { client, ...first } = JSON.parse(calls[0].options.body)
     assert.match(client, /^[a-z0-9]+-[a-z0-9]*$/)
     assert.ok(client.length <= 64)
-    assert.deepEqual(first, { focused: false })
-    assert.equal(timers.size, 1)
-
-    // Even while unfocused, the next heartbeat must run and stay scheduled.
-    const firstHeartbeat = [...timers.values()][0]
-    firstHeartbeat()
-    await Promise.resolve()
+    assert.deepEqual(first, { focused: true })
+    page.dispatchEvent(new Event('focus'))
+    heartbeat()
     assert.equal(calls.length, 2)
-    assert.deepEqual(JSON.parse(calls[1].options.body), { client, focused: false })
-    assert.equal(calls[1].options.keepalive, true)
-    assert.equal(timers.size, 1)
-
-    hasFocus = true
-    const focusedHeartbeat = [...timers.values()][0]
-    focusedHeartbeat()
-    await Promise.resolve()
+    assert.deepEqual(JSON.parse(calls[1].options.body), { client, focused: true })
+    hasFocus = false
+    page.dispatchEvent(new Event('blur'))
+    document.visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
     assert.equal(calls.length, 3)
-    assert.deepEqual(JSON.parse(calls[2].options.body), { client, focused: true })
+    assert.deepEqual(JSON.parse(calls[2].options.body), { client, focused: false })
+    assert.equal(timers.size, 0)
+    hasFocus = true
+    document.visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    assert.equal(calls.length, 4)
+    settings.enabled = false
+    settingsChanged()
+    assert.equal(timers.size, 0)
+    settings.enabled = true
+    settings.whenFocused = true
+    settingsChanged()
+    assert.equal(timers.size, 0)
+    settings.whenFocused = false
+    settingsChanged()
     assert.equal(timers.size, 1)
 
     dispose()
     dispose = undefined
-    await Promise.resolve()
-    assert.equal(calls.length, 4)
-    assert.deepEqual(JSON.parse(calls[3].options.body), { client, focused: false })
-    assert.equal(calls[3].options.keepalive, true)
+    assert.equal(settingsChanged, undefined)
+    assert.equal(getEventListeners(page, 'focus').length, 0)
+    assert.equal(getEventListeners(document, 'visibilitychange').length, 0)
+    assert.deepEqual(calls.map(call => JSON.parse(call.options.body).focused), [true, true, false, true, false, true, false])
+    assert.ok(calls.every(call => call.options.keepalive && JSON.parse(call.options.body).client === client))
     assert.equal(timers.size, 0)
   } finally {
     dispose?.()
@@ -816,3 +863,53 @@ test('15. Windows PowerShell 把任意通知文本当作数据载入，不执行
   ], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   assert.equal(Buffer.from(output.trim(), 'base64').toString('utf8'), `标题${text}`)
 })
+
+test('16. 真实 DSH 轮次完成、停止与出错时按焦点状态发出通知，卸载后静默', {
+  skip: skipRuntime, timeout: 10_000,
+}, () => withRuntime(async ({ ctx, create, requireDsh, mount }) => {
+  await mount('tool-registry-native')
+  let finish = 'stop'
+  class LocalAdapter extends requireDsh('@deepseek-ai/dsh-llm').LlmAdapter {
+    async *stream() {
+      if (finish === 'error') throw new Error('local test error')
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'text-delta', index: 0, text: 'OK' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: 'OK' } }
+      yield { type: 'finish', reason: { kind: finish } }
+    }
+  }
+  ctx.llm.registerAdapter(['local'], new LocalAdapter())
+  const { agent, dispose } = await create('notifications', { agentOptions: { provider: 'local', model: 'test' } })
+  const focus = createFocusReporter()
+  const notices = []
+  const off = installNotificationObservers(ctx, {
+    notify: notice => notices.push(notice),
+    readSettings: () => readSettings(),
+    isWindowFocused: () => focus.isFocused(),
+  })
+  const turn = async id => {
+    agent.followup({ role: 'user', id, source: { kind: 'user' }, content: [{ type: 'text', text: 'local test' }] })
+    await agent.whenIdle()
+  }
+  await turn('done')
+  assert.deepEqual(notices.map(item => item.title), ['任务完成'])
+  focus.update(true)
+  await turn('focused')
+  assert.equal(notices.length, 1)
+  focus.update(false)
+  finish = 'max-tokens'
+  await turn('limit')
+  finish = 'error'
+  await turn('failed')
+  const removeBlock = ctx.on('agent/pre-step', async () => ({ kind: 'reject' }), { prepend: true })
+  await turn('blocked')
+  removeBlock()
+  off()
+  finish = 'stop'
+  await turn('disposed')
+  await dispose()
+  assert.deepEqual(notices.map(item => item.title), ['任务完成', '任务已停止', '任务出错', '任务已停止'])
+  assert.match(notices[1].body, /token 上限/)
+  assert.match(notices[2].body, /local test error/)
+  assert.match(notices[3].body, /拦截/)
+}))

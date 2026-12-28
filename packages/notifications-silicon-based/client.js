@@ -46,18 +46,12 @@ var client = (() => {
   // src/focus.js
   var FOCUS_PATH = "api/notifications-silicon-based/focus";
   var HEARTBEAT_MS = 2e4;
-  function installFocusReporter() {
+  function installFocusReporter(form) {
     if (typeof document === "undefined" || typeof globalThis.fetch !== "function") return;
     const client = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     let timer;
+    let reported = false;
     let disposed = false;
-    function focused() {
-      try {
-        return document.visibilityState !== "hidden" && document.hasFocus();
-      } catch {
-        return false;
-      }
-    }
     function send(value) {
       try {
         void globalThis.fetch(FOCUS_PATH, {
@@ -72,30 +66,36 @@ var client = (() => {
       } catch {
       }
     }
-    function schedule() {
-      clearTimeout(timer);
-      timer = void 0;
-      if (disposed) return;
-      timer = globalThis.setTimeout(report, HEARTBEAT_MS);
-      timer?.unref?.();
-    }
     function report() {
       if (disposed) return;
-      const value = focused();
-      send(value);
-      schedule();
+      const settings = form.getSnapshot().value;
+      const active = document.visibilityState !== "hidden" && settings?.enabled !== false && !settings?.whenFocused;
+      const value = active && document.hasFocus();
+      if (reported !== value || timer === void 0 && value) send(value);
+      reported = value;
+      if (!active) {
+        clearTimeout(timer);
+        timer = void 0;
+      } else if (timer === void 0) {
+        timer = setTimeout(() => {
+          timer = void 0;
+          report();
+        }, HEARTBEAT_MS);
+      }
     }
     globalThis.addEventListener("focus", report);
     globalThis.addEventListener("blur", report);
     document.addEventListener("visibilitychange", report);
+    const unsubscribe = form.subscribe(report);
     report();
     return () => {
       disposed = true;
+      unsubscribe();
       clearTimeout(timer);
       globalThis.removeEventListener("focus", report);
       globalThis.removeEventListener("blur", report);
       document.removeEventListener("visibilitychange", report);
-      send(false);
+      if (reported) send(false);
     };
   }
 
@@ -103,6 +103,7 @@ var client = (() => {
   var dictionaries = {
     en: {
       title: "Notifications",
+      saveFailed: "Could not save notification settings. Please try again.",
       enabled: "Enable notifications",
       completed: "Notify when an agent completes a task",
       input: "Notify when an agent needs input",
@@ -115,6 +116,7 @@ var client = (() => {
     },
     zh: {
       title: "通知",
+      saveFailed: "通知设置保存失败，请重试。",
       enabled: "启用通知",
       completed: "智能体任务完成",
       input: "智能体需要输入",
@@ -135,7 +137,7 @@ var client = (() => {
   var import_client = __require("@deepseek-ai/dsh-client-ui-primitives/client");
 
   // src/plugin-settings.css
-  var plugin_settings_default = ".nsc-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px 24px;\n  padding: 12px 0;\n}\n\n.nsc-row + .nsc-row {\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.nsc-text {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.nsc-label {\n  display: block;\n  font-size: 13px;\n  font-weight: 500;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-primary);\n}\n\n.nsc-select-wrap {\n  flex: 0 0 200px;\n  width: 200px;\n  max-width: 100%;\n  display: flex;\n  justify-content: flex-end;\n}\n\n.nsc-select {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  box-sizing: border-box;\n  width: 100%;\n  height: 36px;\n  padding: 0 14px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-module-platform);\n  font: inherit;\n  font-size: 14px;\n  line-height: 22px;\n  color: var(--dsw-alias-label-primary);\n  cursor: pointer;\n}\n\n.nsc-select:disabled { opacity: 0.5; cursor: default; }\n.nsc-select svg { flex: none; }\n@media (hover: hover) { .nsc-select:enabled:hover { background: var(--dsw-alias-interactive-bg-hover); } }\n";
+  var plugin_settings_default = ".nsc-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px 24px;\n  padding: 12px 0;\n}\n\n.nsc-row + .nsc-row {\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.nsc-text {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.nsc-label {\n  display: block;\n  font-size: 13px;\n  font-weight: 500;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-primary);\n}\n\n.nsc-select-wrap {\n  max-width: 100%;\n  margin-inline-start: auto;\n}\n";
 
   // src/plugin-settings.js
   var h = import_react.default.createElement;
@@ -150,12 +152,20 @@ var client = (() => {
     const getSnapshot = import_react.default.useCallback(() => form.getSnapshot(), [form]);
     const snapshot = import_react.default.useSyncExternalStore(subscribe, getSnapshot);
     const [soundOpen, setSoundOpen] = import_react.default.useState(false);
+    const [saving, setSaving] = import_react.default.useState(false);
+    const [failed, setFailed] = import_react.default.useState(false);
     const value = snapshot.status === "ready" ? snapshot.value : void 0;
-    const disabled = snapshot.status !== "ready" || !snapshot.writable;
+    const disabled = snapshot.status !== "ready" || !snapshot.writable || saving;
     async function setField(field, next) {
+      if (disabled) return;
+      setSaving(true);
+      setFailed(false);
       try {
-        await form.set(field, next);
+        if (await form.set(field, next) === false) setFailed(true);
       } catch {
+        setFailed(true);
+      } finally {
+        setSaving(false);
       }
     }
     const sound = value?.sound ?? "system";
@@ -164,6 +174,7 @@ var client = (() => {
       import_react.default.Fragment,
       null,
       h("style", null, plugin_settings_default),
+      failed && h(import_client.Toast, { text: t("saveFailed"), onDone: () => setFailed(false) }),
       switches.map((field) => h(
         "div",
         { className: "nsc-row", "data-control": "switch", key: field },
@@ -194,9 +205,8 @@ var client = (() => {
             align: "end",
             selectedId: sound,
             items: sounds.map(([id, key]) => ({ id, label: t(key) })),
-            anchor: h("button", {
-              type: "button",
-              className: "nsc-select",
+            anchor: h(import_client.Button, {
+              variant: "outline",
               disabled,
               "aria-label": `${t("sound")} ${soundLabel}`,
               "aria-haspopup": "menu",
@@ -212,8 +222,7 @@ var client = (() => {
   // src/settings.js
   var name = "notifications-silicon-based";
   var h2 = import_react2.default.createElement;
-  function registerPluginSettings(ctx) {
-    const form = ctx.configForms.get(name);
+  function registerPluginSettings(ctx, form) {
     ctx.slots.inject("plugins.bundle.settings", () => ctx.slots.register({
       name: "plugins.bundle.settings",
       id: name,
@@ -230,8 +239,9 @@ var client = (() => {
     inject: ["slots", "locale", "configForms"],
     apply(ctx) {
       ctx.effect(() => ctx.locale.register(name2, dictionaries), `${name2}: dictionaries`);
-      ctx.effect(() => installFocusReporter(), `${name2}: focus reports`);
-      registerPluginSettings(ctx);
+      const form = ctx.configForms.get(name2);
+      ctx.effect(() => installFocusReporter(form), `${name2}: focus reports`);
+      registerPluginSettings(ctx, form);
     }
   };
   return __toCommonJS(main_exports);

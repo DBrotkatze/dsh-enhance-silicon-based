@@ -17,7 +17,9 @@ export function cleanText(value, max = 240) {
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .replace(INVALID_XML, '')
     .trim()
-  const points = Array.from(text)
+  if (text.length <= max) return text
+  // Only the first max + 1 code points can affect truncation, even for surrogate pairs.
+  const points = Array.from(text.slice(0, 2 * max + 1))
   return points.length > max ? `${points.slice(0, max - 1).join('').trimEnd()}…` : text
 }
 

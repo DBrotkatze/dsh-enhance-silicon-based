@@ -6,11 +6,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
+import { route } from '../packages/wake-lock-silicon-based/index.js'
 import {
   buildArgv, createWakeLock, normalizeMode, readRequest,
 } from '../packages/wake-lock-silicon-based/host/controller.js'
 import {
-  applyResponse, DEFAULT_STATE, normalizeSaved, readSaved, writeSaved,
+  applyResponse, DEFAULT_STATE, normalizeSaved, readSaved, requestState, writeSaved,
 } from '../packages/wake-lock-silicon-based/src/transport.js'
 
 const tick = async () => {
@@ -99,6 +100,7 @@ test('控制器只在需要时持有子进程', () => {
   wake.configure({ mode: 'always' })
   assert.equal(subprocess.spawns.length, 1)
   assert.deepEqual(subprocess.spawns[0].spec.argv, ['/usr/bin/caffeinate', '-i'])
+  assert.deepEqual(subprocess.spawns[0].spec.stdio, { stdin: 'ignore', stdout: { maxBytes: 0 }, stderr: { maxBytes: 0 } })
   assert.equal(wake.snapshot().active, true)
 
   wake.configure({ display: true })
@@ -120,6 +122,32 @@ test('控制器只在需要时持有子进程', () => {
 
   wake.dispose()
   assert.equal(wake.snapshot().active, false)
+})
+
+test('客户端请求通过实际 Host 路由，最后一个智能体停止才释放系统唤醒，屏幕常亮独立生效', async () => {
+  const subprocess = fakeSubprocess({ settleOnTerminate: true })
+  const wake = createWakeLock({ subprocess, platform: 'darwin', cwd: '/tmp' })
+  const handler = route(wake)
+  const request = (action, payload) => requestState(action, payload, (url, init) => {
+    assert.equal(`/${url}`, handler.path)
+    return handler.fetch(new Request(`http://localhost/${url}`, init))
+  })
+  assert.equal((await request('set', { mode: 'agent' })).active, false)
+  wake.setAgent('a', true)
+  wake.setAgent('b', true)
+  wake.removeAgent('a')
+  assert.equal((await request('get')).active, true)
+  assert.equal(subprocess.spawns.length, 1)
+  assert.equal(subprocess.spawns[0].terminated, false)
+  wake.setAgent('b', false)
+  assert.equal((await request('get')).active, false)
+  assert.equal(subprocess.spawns[0].terminated, true)
+  assert.equal((await request('set', { mode: 'off', display: true })).active, true)
+  assert.deepEqual(subprocess.spawns[1].spec.argv, ['/usr/bin/caffeinate', '-d'])
+  await assert.rejects(request('set', { mode: 'invalid' }), /HTTP 400/)
+  assert.equal((await request('get')).display, true)
+  wake.dispose()
+  assert.equal(subprocess.spawns[1].terminated, true)
 })
 
 test('非 macOS 或缺少子进程服务时不启动', () => {
@@ -237,6 +265,10 @@ test('意外退出按 1s/2s/4s 指数退避重启，连续 5 次快速崩溃熔�
   await tick()
   timers.advance(120_000)
   assert.equal(subprocess.spawns.length, 5, '熔断后停止自动重启')
+  wake.setAgent('other', true)
+  wake.setAgent('other', false)
+  wake.removeAgent('other')
+  assert.equal(subprocess.spawns.length, 5, '其他会话运行、结束或销毁都不能绕过熔断')
   assert.equal(wake.snapshot().failed, true)
   assert.equal(wake.snapshot().active, false)
 
@@ -254,6 +286,30 @@ test('意外退出按 1s/2s/4s 指数退避重启，连续 5 次快速崩溃熔�
   assert.equal(subprocess.spawns.length, 6)
   timers.advance(1)
   assert.equal(subprocess.spawns.length, 7, '稳定运行后的单次退出按 1s 退避恢复')
+})
+
+test('智能体模式熔断后下一轮仍会报告失败，直到手动重试', () => {
+  const timers = createFakeTimers()
+  let calls = 0
+  const wake = createWakeLock({
+    subprocess: { spawn() { calls++; throw new Error('spawn failed') } },
+    platform: 'darwin', cwd: '/tmp', getAgentStatuses: () => [{ id: 'active', status: 'running' }],
+    setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout, now: timers.now,
+  })
+  wake.init()
+  wake.configure({ mode: 'agent' })
+  // Short agent turns can end before the retry timer expires.
+  wake.setAgent('active', false)
+  wake.setAgent('active', true)
+  timers.advance(60_000)
+  assert.equal(calls, 5)
+  wake.removeAgent('active')
+  wake.setAgent('next', true)
+  assert.equal(calls, 5)
+  assert.equal(wake.snapshot().failed, true)
+  wake.configure({ mode: 'agent' })
+  assert.equal(calls, 6)
+  wake.dispose()
 })
 
 test('spawn 同步抛错也走退避而非立即重试风暴', async () => {
@@ -406,9 +462,14 @@ async function createButtonEnv({ saved = { mode: 'always', display: false } } = 
   })
   const dict = (await import('../packages/wake-lock-silicon-based/src/locale.js')).dictionaries.zh
   const toasts = []
+  const services = {
+    sessions: { scope: sessionId => ({ sessionId }) },
+    conversation: { input: { for: ({ sessionId }) => ({ notify: (level, text) => toasts.push({ sessionId, level, text }) }) } },
+  }
   let slotReg
   const ctx = {
     effect: fn => fn(),
+    get: name => services[name],
     locale: { register() {} },
     slots: { inject: (_, fn) => fn(), register: (options, component) => { slotReg = { options, component } } },
   }
@@ -420,7 +481,8 @@ async function createButtonEnv({ saved = { mode: 'always', display: false } } = 
     mount(props = {}) {
       const component = slotReg.component
       const t = key => dict[key] ?? key
-      const inst = mount(component, { sessionId: 's1', t, notify: (level, text) => toasts.push({ level, text }), ...props })
+      const sessionId = props.sessionId ?? 's1'
+      const inst = mount(component, { sessionId, t, ...slotReg.options.inject(sessionId), ...props })
       const menu = () => findNode(inst.tree, node => node.type === 'Menu')
       const tooltip = () => menu()?.props.anchor
       const trigger = () => { const tip = tooltip(); return tip?.type === 'Tooltip' ? tip.props.children : tip }
@@ -511,7 +573,7 @@ test('连续快速选择串行发送且乱序 get 不覆盖最新意图；commit
   await tick()
   assert.ok(view.menu().props.items.every(item => !item.disabled), '网络失败不禁用菜单')
   assert.equal(view.displaySwitch().props.disabled, false)
-  assert.equal(env.toasts.length, 1, '提交失败给出一次可重试提示')
+  assert.deepEqual(env.toasts, [{ sessionId: 's1', level: 'error', text: t('requestFailed') }], '提交失败只在发起操作的会话中提示一次')
   const retryGet = env.requests.at(-1)
   assert.equal(retryGet.body.action, 'get')
   retryGet.reject(new Error('still offline'))

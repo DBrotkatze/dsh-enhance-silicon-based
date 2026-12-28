@@ -17,7 +17,8 @@ export default {
       inject: (sessionId) => {
         // Optional toast surface; inline menu status text works without it.
         try {
-          const input = ctx.conversation?.input?.for?.(ctx.sessions?.scope?.(sessionId))
+          const scope = ctx.get('sessions')?.scope(sessionId)
+          const input = scope && ctx.get('conversation')?.input.for(scope)
           return input ? { notify: (level, text) => input.notify(level, text) } : {}
         } catch {
           return {}

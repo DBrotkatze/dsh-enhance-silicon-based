@@ -1,5 +1,5 @@
 import React from 'react'
-import { IconChevronDownOutlineRegular, Menu, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconChevronDownOutlineRegular, Menu, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import styles from './plugin-settings.css'
 
 const h = React.createElement
@@ -15,11 +15,22 @@ export function PluginSettings({ form, t }) {
   const getSnapshot = React.useCallback(() => form.getSnapshot(), [form])
   const snapshot = React.useSyncExternalStore(subscribe, getSnapshot)
   const [soundOpen, setSoundOpen] = React.useState(false)
+  const [saving, setSaving] = React.useState(false)
+  const [failed, setFailed] = React.useState(false)
   const value = snapshot.status === 'ready' ? snapshot.value : undefined
-  const disabled = snapshot.status !== 'ready' || !snapshot.writable
+  const disabled = snapshot.status !== 'ready' || !snapshot.writable || saving
 
   async function setField(field, next) {
-    try { await form.set(field, next) } catch { /* the unchanged selection is the feedback */ }
+    if (disabled) return
+    setSaving(true)
+    setFailed(false)
+    try {
+      if (await form.set(field, next) === false) setFailed(true)
+    } catch {
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const sound = value?.sound ?? 'system'
@@ -27,6 +38,7 @@ export function PluginSettings({ form, t }) {
 
   return h(React.Fragment, null,
     h('style', null, styles),
+    failed && h(Toast, { text: t('saveFailed'), onDone: () => setFailed(false) }),
     switches.map(field => h('div', { className: 'nsc-row', 'data-control': 'switch', key: field },
       h('div', { className: 'nsc-text' },
         h('span', { className: 'nsc-label' }, t(field))),
@@ -42,8 +54,8 @@ export function PluginSettings({ form, t }) {
           align: 'end',
           selectedId: sound,
           items: sounds.map(([id, key]) => ({ id, label: t(key) })),
-          anchor: h('button', {
-            type: 'button', className: 'nsc-select', disabled,
+          anchor: h(Button, {
+            variant: 'outline', disabled,
             'aria-label': `${t('sound')} ${soundLabel}`, 'aria-haspopup': 'menu', 'aria-expanded': soundOpen,
             onClick: () => setSoundOpen(open => !open),
           }, soundLabel, h(IconChevronDownOutlineRegular, { size: 14 })),

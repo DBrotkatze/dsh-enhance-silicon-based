@@ -1,6 +1,7 @@
 export const dictionaries = {
   en: {
     title: 'Notifications',
+    saveFailed: 'Could not save notification settings. Please try again.',
     enabled: 'Enable notifications',
     completed: 'Notify when an agent completes a task',
     input: 'Notify when an agent needs input',
@@ -13,6 +14,7 @@ export const dictionaries = {
   },
   zh: {
     title: '通知',
+    saveFailed: '通知设置保存失败，请重试。',
     enabled: '启用通知',
     completed: '智能体任务完成',
     input: '智能体需要输入',

@@ -20,10 +20,8 @@ const SILICON_SOUND = fileURLToPath(new URL('../assets/silicon-based.wav', impor
 /** Supported `播放提示音` choices, in display order. */
 const SOUND_MODES = ['off', 'system', 'silicon']
 
-/** Normalize old booleans and unknown values to a supported sound mode. */
+/** Fall back to the system sound for an absent or unknown mode. */
 export function normalizeSound(value) {
-  if (value === false) return 'off'
-  if (value === true) return 'system'
   return SOUND_MODES.includes(value) ? value : 'system'
 }
 

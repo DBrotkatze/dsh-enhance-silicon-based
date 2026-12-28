@@ -126,14 +126,14 @@ export function createWakeLock(options) {
   }
 
   function start() {
-    if (disposed || retryTimer !== null || handle !== null || !shouldRun()) return
+    if (disposed || failures >= MAX_FAILURES || retryTimer !== null || handle !== null || !shouldRun()) return
     const argv = buildArgv({ display, prevent: prevent() })
     let next
     try {
       next = subprocess.spawn({
         argv,
         cwd,
-        stdio: { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
+        stdio: { stdin: 'ignore', stdout: { maxBytes: 0 }, stderr: { maxBytes: 0 } },
         graceMs: 1000,
       })
     } catch {
@@ -158,7 +158,7 @@ export function createWakeLock(options) {
     if (disposed) return
     if (!shouldRun()) {
       stop()
-      if (failed) { failed = false; error = null }
+      if (failed && failures < MAX_FAILURES) { failed = false; error = null }
       return
     }
     const argv = buildArgv({ display, prevent: prevent() }).join(' ')

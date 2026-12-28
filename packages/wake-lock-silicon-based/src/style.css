@@ -1,13 +1,6 @@
-/* The Menu wraps its trigger in this anchor span; that span is the flex item
-   of the host's control row. Ordering our own item after the wand (order 1)
-   keeps [model selector, wand, coffee, Send]. Without a flex parent this is
-   ignored and the control stays in the right-side control cluster. */
+/* Keep the coffee after the wand and let the composer space all three buttons. */
 .wl-seat {
   order: 2;
-  /* Pull the coffee toward the wand so the two read as one pair; the host's
-     12px control gap stays between the model selector and wand and between
-     the coffee and Send. */
-  margin-inline-start: -6px;
 }
 
 /* Trigger: a compact icon button that matches the composer tool row. */
