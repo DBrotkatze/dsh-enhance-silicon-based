@@ -4,7 +4,7 @@
 > 日期：2026-12-21  
 > 插件名：[硅基]生成式 UI  
 > 包 ID：`gen-ui-silicon-based`  
-> 当前兼容基线：DSH `0.4.0-alpha.1`
+> 当前兼容基线为 DSH `0.4.0-rc.1`。下方历史验收记录保留原测试版本。
 > 测试入口：原先按功能拆分的 gen-ui 测试已合并到 `scripts/gen-ui.test.mjs`，下文历史条目中的旧文件名仅作记录。
 > 2026-12-22 精简：OpenUI 目录从官方 52 个组件中移除 12 个——Box、Carousel、Popover、Spacer（结构冗余），Timer、YouTube、Celebration（演示型），以及 Code、Markdown、Math、Quote、Link（与 DSH 原生 Markdown 重复）——当前 40 个；下文涉及这些组件的历史条目仅作记录。
 
@@ -341,7 +341,7 @@ OpenUI 排版开关属于 Host 配置，通过配置页的 `form` + `switches` �
 
 ### 真实 DSH 验收
 
-必须在真实 DSH `0.4.0-alpha.1` 中核对：
+在当前兼容基线对应的 DSH 桌面端中核对以下项目。
 
 - 浅色、深色、窄屏、长文案和中英文。
 - 键盘焦点、方向键、Esc、焦点恢复和减少动态效果。

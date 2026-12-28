@@ -4,7 +4,7 @@
 
 ## 声明本地偏好
 
-在客户端 `apply(ctx)` 注册语言包后接入。示例中的 `getSnapshot` 返回插件当前偏好，`subscribe` 订阅变化，`save` 写入并通知订阅者。完整实现见 [模型选择器的图标开关](../packages/model-picker-silicon-based/src/main.js)。
+在客户端 `apply(ctx)` 注册语言包后接入。示例中的 `getSnapshot` 返回插件当前偏好，`subscribe` 订阅变化，`save` 写入并通知订阅者。通用设置的实现见[配置页入口](../packages/settings-silicon-based/src/main.js)。插件详情页的独立设置通过 `plugins.bundle.settings` 注册。
 
 ```js
 ctx.inject(['siliconSettings'], child => {
@@ -51,7 +51,7 @@ ctx.inject(['siliconSettings'], child => {
 })
 ```
 
-`onChange(next)` 收到 `{ provider, model }` 或 `null`，返回 `false` 表示拒绝写入。模型目录读取失败时显示重试，重新打开选择器会再次读取目录。模型选择行仅用于本地插件偏好，不适用于需要写回宿主 `ConfigForm` 的字段。参考[提示词优化](../packages/prompt-optimizer-silicon-based/src/main.js)与[配置测试](../scripts/settings.test.mjs)。
+`onChange(next)` 收到 `{ provider, model }` 或 `null`，返回 `false` 表示拒绝写入。模型选择行仅用于本地插件偏好。DSH 的 `modelDirectories` 管理目录缓存和重连失效，读失败后可重试。独立插件详情页使用[共享单选控件](../shared/model-preference.js)，参考[提示词优化](../packages/prompt-optimizer-silicon-based/src/plugin-settings.js)。
 
 ## 数字输入行
 
@@ -98,18 +98,18 @@ ctx.inject(['siliconSettings'], child => {
 
 桥接契约（破坏性更新，旧 `legacyId` 参数已移除、不再支持）：
 
-- 返回值 `{ sync, ready, reload, dispose }`：`ready` 是初始读取完成（或离线失败）后 resolve 的 Promise；`dispose()` 释放跨窗口广播通道。
-- `sync()` 返回 **Promise**：Host 落盘成功后 resolve `{ ok: true, data }`；Host 不可达、配置损坏或冲突重试耗尽时 **reject**。需要向用户确认保存结果的弹窗必须 `await` 它并在失败时保留弹窗显示错误（如接管后的「编辑工作区」弹框保存图标与颜色）；普通开关类 fire-and-forget 调用必须自行 `.catch(...)` 处理，避免未处理的拒绝。
+- 在插件激活时创建桥接，读取当前缓存作为初始基准。返回值包括 `sync`、`ready`、`reload` 和 `dispose`。初始读取结束后 `ready` 完成，卸载时调用 `dispose()` 释放广播通道并阻止延迟响应覆盖本地状态。
+- 同一批 `sync()` 调用共享一个 Promise，Host 落盘后返回 `{ ok: true, data }`。Host 不可达、配置损坏或重试耗尽时 Promise 拒绝。需要确认保存结果的弹窗必须 `await` 并在失败时保留错误提示，例如「编辑工作区外观…」。普通开关调用自行 `.catch(...)` 处理。
 - 初始 `GET` 与所有 `POST` 在同一条串行队列上执行。初始 `GET` 在途期间发生的本地修改不会被过期响应覆盖，而是基于最新 `revision` 推送落盘。
 - `409 conflict` 不再用远端旧值回滚本地：桥接会把自上次同步以来本地改动的字段合并到最新远端数据上并重试（最多 5 次）；只有未改动的字段采纳远端新值。
 - 同一 Host 配置在多个窗口写入时通过 `BroadcastChannel` 同步最新 `revision` 与数据；没有未提交本地修改的窗口自动应用其他窗口写入的结果。
 - 文件缺失时只有 `collect()` 与 `defaults` 不同（存在真实用户非默认值）才种子写入；损坏或更高版本文件拒绝读取且不会自动重置覆盖。
 
-子智能体插件不经过本服务，自行写 `~/.dsh/silicon-based/config-subagents-silicon-based.json`，保持独立启停。DSH 运行时消费的字段（回溯、氛围开关、子智能体运行限制与模型授权）仍留在各插件的 DSH `Config`，由 DSH 保存。
+子智能体模板单独写入 `~/.dsh/silicon-based/config-subagents-silicon-based.json`。默认模板与其他模板均可保存独立的 `model`。选择「跟随 DSH 设置」会清空该模板的模型，恢复 DSH 的新建和分叉规则。模板页只读取 DSH 的全局默认模型与授权清单，运行限制仍由 DSH 管理。工作区外观沿用已有图标与颜色，名称和目录由官方编辑器管理。输入框和 `/permission` 都使用 DSH 原生确认。
 
 ## 新控件与 DSH 升级
 
-1. 先查当前安装的 DSH 原生「通用」页。当前基准为 `0.4.0-alpha.1`，分组参考 `GeneralSection`，布尔行参考 `DeveloperToolsRow` 和 `Switch`，选择行参考 `DesktopChannelRow` 和 `Menu`，标签参考 `SegmentedTabs`。标准控件直接从 `@deepseek-ai/dsh-client-ui-primitives/client` 导入；只有它没有导出的页面布局（标题、分组、卡片、行）才按 `GeneralSection` 的官方样式自绘。
+1. 先查当前安装的 DSH 原生「通用」页。版本以 [兼容性说明](../README.md#兼容性) 为准，分组参考 `GeneralSection`，布尔行参考 `DeveloperToolsRow` 和 `Switch`，选择行参考 `DesktopChannelRow` 和 `Menu`，标签参考 `SegmentedTabs`。标准控件直接从 `@deepseek-ai/dsh-client-ui-primitives/client` 导入。只有它没有导出的页面布局（标题、分组、卡片、行）才按 `GeneralSection` 的官方样式自绘。
 2. 只在 [配置页](../packages/settings-silicon-based/src/page.js) 和 [公共菜单](../packages/settings-silicon-based/src/menu.js) 或同目录新组件扩展渲染。对齐字号、间距、圆角、选中和禁用状态。颜色、阴影、焦点环使用 DSH 主题变量。
 3. 更新本指南的字段示例，在 [配置测试](../scripts/settings.test.mjs) 覆盖跨插件复用、键盘、写入和卸载。运行 `npm run build`、`npm test`。
 4. 在真实 DSH 的浅色和深色主题下对照原生设置，检查窄屏、长文案、菜单定位、方向键、Esc 和焦点恢复。分清已做的自动化检查和实际界面验收。

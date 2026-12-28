@@ -10,7 +10,7 @@
 **简体中文** · [English](./README.en.md)
 
 ![版本](https://img.shields.io/badge/version-1.14.0-4c6ef5?style=flat-square)
-![DSH](https://img.shields.io/badge/DSH-0.4.0--alpha.1-5f3dc4?style=flat-square)
+![DSH](https://img.shields.io/badge/DSH-0.4.0--rc.1-5f3dc4?style=flat-square)
 
 </div>
 
@@ -22,21 +22,21 @@
 | --- | --- |
 | <img src="./packages/rewind-silicon-based/icon.svg" width="20" height="20" alt="" /> [回溯](./packages/rewind-silicon-based/) | 从指定消息回溯对话，可同时恢复文件。**撤销的消息将永久删除。** |
 | <img src="./packages/gen-ui-silicon-based/icon.svg" width="20" height="20" alt="" /> [\[硅基\]生成式 UI](./packages/gen-ui-silicon-based/) | 以结构化排版、数据图表与 Mermaid 呈现模型回复，支持源码查看、放大预览和 SVG、PNG 导出。 |
-| <img src="./packages/model-picker-silicon-based/icon.svg" width="20" height="20" alt="" /> [模型选择器](./packages/model-picker-silicon-based/) | 跨供应商搜索和切换模型，自动匹配模型图标。 |
-| <img src="./packages/subagents-silicon-based/icon.svg" width="20" height="20" alt="" /> [更好的子智能体](./packages/subagents-silicon-based/) | 在侧栏「子智能体」中管理运行限制、默认模型和授权清单，创建可重复委派的自定义子智能体。 |
+| <img src="./packages/model-picker-silicon-based/icon.svg" width="20" height="20" alt="" /> [模型选择器](./packages/model-picker-silicon-based/) | 在输入框按供应商分栏搜索、切换模型，用滑杆调整思考强度。 |
+| <img src="./packages/subagents-silicon-based/icon.svg" width="20" height="20" alt="" /> [更好的子智能体](./packages/subagents-silicon-based/) | 在侧栏「子智能体」中管理模板、提示词、模型、头像和权限。全局策略在 DSH 原生设置中管理。 |
 | <img src="./packages/prompt-optimizer-silicon-based/icon.svg" width="20" height="20" alt="" /> [提示词优化](./packages/prompt-optimizer-silicon-based/) | 点击模型选择器右侧的魔法棒，把输入框里的提示词改写得更清晰。 |
 | <img src="./packages/wake-lock-silicon-based/icon.svg" width="20" height="20" alt="" /> [\[硅基\]保持唤醒](./packages/wake-lock-silicon-based/) | 按需防止电脑或屏幕休眠。 |
 | <img src="./packages/composer-predict-silicon-based/icon.svg" width="20" height="20" alt="" /> [输入预测](./packages/composer-predict-silicon-based/) | 助手回复且在空草稿（无附件）下预览下一条消息。按 `Tab` 填入可编辑草稿。 |
 | <img src="./packages/composer-effects-silicon-based/icon.svg" width="20" height="20" alt="" /> [氛围](./packages/composer-effects-silicon-based/) | 为输入框添加落雪、冰霜等动效。 |
-| <img src="./packages/settings-silicon-based/icon.svg" width="20" height="20" alt="" /> [DSH 硅基配置](./packages/settings-silicon-based/) | 提供通用设置，并接管官方「编辑工作区…」编辑名称、目录、图标和颜色；各功能插件的设置在自己的插件页管理。可从设置对话框或主界面侧栏「DSH 硅基配置」打开。 |
-| <img src="./packages/delete-session-silicon-based/icon.svg" width="20" height="20" alt="" /> [删除会话](./packages/delete-session-silicon-based/) | 永久删除本地会话记录，**无法撤销**。 |
+| <img src="./packages/settings-silicon-based/icon.svg" width="20" height="20" alt="" /> [DSH 硅基配置](./packages/settings-silicon-based/) | 管理字体和菜单偏好。右键工作区，选择「编辑工作区外观…」调整图标和颜色。 |
+| <img src="./packages/delete-session-silicon-based/icon.svg" width="20" height="20" alt="" /> [删除会话](./packages/delete-session-silicon-based/) | 永久删除本地会话及其子智能体和侧聊记录，**无法撤销**。 |
 | <img src="./packages/notifications-silicon-based/icon.svg" width="20" height="20" alt="" /> [系统通知](./packages/notifications-silicon-based/) | 智能体需要输入、任务完成或出错时发送系统通知，可配置开关与提示音。 |
 | <img src="./packages/workspace-relink-silicon-based/icon.svg" width="20" height="20" alt="" /> [工作区重连](./packages/workspace-relink-silicon-based/) | 文件夹移动后自动找回并重连原路径，让原会话继续使用；无法自动匹配时提示手动迁移。 |
 
 <details>
 <summary>回溯范围与文件恢复</summary>
 
-- 在消息旁点击「回溯到此处」。选用户消息会撤回该消息并默认回填原文，选 AI 回复（含工具调用步骤）会保留该回复所在的步骤，截断后续步骤。已有草稿优先保留，附件需重新添加。
+- 在消息旁点击「回溯到此处」。选用户消息会撤回该消息并默认回填原文，选 AI 回复（含工具调用步骤）会保留该回复所在的步骤，截断后续步骤。开启回填且有用户原文时，原文会替换已有草稿。其他情况保留草稿，附件需重新添加。
 - 回溯会更换会话 ID 并删除原日志，不留归档或分支。恢复文件会删除检查点后新增的文件。确认前可查看差异，遇到冲突需手动选择跳过。
 - 默认每个会话保留 100 个文件检查点，快照总容量上限为 1 GiB，可在「回溯」插件页调整。
 
@@ -76,18 +76,10 @@
 | :---: |
 | <img src="./assets/mermaid.png" alt="浅色主题下，对话与本地绘图线程的 Mermaid 时序图，上方可切换源码、复制、导出和放大预览" width="800" /> |
 
-| 模型选择器 | 删除会话 |
-| :---: | :---: |
-| <img src="./assets/model-picker.png" alt="模型选择器" width="400" /> | <img src="./assets/delete-session.png" alt="删除会话" width="180" /> |
-
-| 工作区编辑 · 图标与颜色 |
-| :---: |
-| <img src="./assets/workspace-editor.png" alt="浅色主题下的工作区图标与颜色选择面板" width="650" /> |
-
 ## 兼容性
 
-- 回溯依赖 DSH 内部的会话释放机制，适配 `^0.4.0-alpha.1`。无法确认写锁或会话状态时会阻止回溯对话。
-- 全部插件需要 DeepSeek Harness `^0.4.0-alpha.1`。
+- 全部插件需要 DSH `^0.4.0-rc.1`。回溯和删除已打开会话需要释放写锁，当前只验证了 DSH `0.4.0-rc.1` 与 Cordis `4.3.0` 的组合。版本不匹配或无法确认写入者身份时，这两项操作会停止，即使插件显示已启用。
+- 本地链接安装更新后请重启 DSH，让宿主补丁与客户端一起生效。旧版删除请求无法确认新的删除范围，宿主会拒绝执行。如装有独立版输入预测，请先停用。
 - 仅面向 DSH 的 Web 界面（包括桌面应用中的 Web 界面）。
 
 ## 安装
@@ -120,15 +112,15 @@
 
 - **回溯**：快照只存在本地的 `rewind-silicon-based`（可能含敏感文本），覆盖当前工作区内由 DSH 文件工具改动的普通 UTF-8 文件，单文件上限 4 MiB。
 - **生成式 UI**：Mermaid 与 OpenUI 均在本地渲染，超限或无法解析时回退原生代码块（OpenUI 在入口统一校验尺寸与硬约束：表格最多 100 行 × 12 列、图表最多 1000 数据点 × 12 系列、HtmlView HTML 不超过 65536 字符、Image 链接必须是无凭据的 https URL、表单 `pattern` 限 120 字且不含反向引用或嵌套/重叠分支重复量词，超限不再静默截断表格数据）；图片和链接在点击前不发起请求，手动排版只发送该条回复。OpenUI 表单内 `@ToAssistant` 会把表单字段值以「字段名: 值」逐行附在提示消息后填入草稿（只填草稿、不发送）；「查看原文」按块或本条回复隔离切换，互不串扰。
-- **删除会话**：只删除本地 JSONL 日志，遵循 DSH 文件锁约定保留 `session.lock` 不在持锁期间删锁；DSH 尚无正式删除接口，其他窗口、内存会话和搜索索引可能暂时保留旧内容。请求超过 60 秒未确认会进入「无法确认删除结果」，可关闭弹窗且不会自动重发，请刷新列表核对。
-- **模型选择器**：沿用 DSH 的模型目录和 `/model` 状态，并替换原生模型菜单；菜单内保留宿主扩展项（如默认启用的「智能体团队协作」开关与对应面板）。「自动匹配并显示模型图标」在「插件 → [硅基]模型选择器 → 设置」中调整。
-- **更好的子智能体**：模板独立存到 `~/.dsh/silicon-based/config-subagents-silicon-based.json`，替换官方设置页并接管 Standard、Cordis、PTC 预设的委派工具。工具行单独配置的 `maxDepth`（含 `0` 禁止递归、`'provider-managed'`）优先于全局默认值；接管后的工具仍受后续动态工具限制约束。面板切换离开时保留未保存草稿。
+- **删除会话**使用官方工作区接口处理本地 JSONL 会话。目标会话须空闲。DSH 会停止并删除下属子智能体和侧聊，包括嵌套的子会话。普通分支和回溯产生的会话会保留。若超过 60 秒未确认，或删除只完成了一部分，请刷新列表核对。插件不会自动重发。
+- **模型选择器**点击输入框的模型按钮即可打开分栏。左侧筛选供应商，右侧搜索和选择模型。选择后可继续拖动底部滑杆调整模型支持的思考强度，再点当前模型或按 Esc 收起。选择结果与 `/model` 同步。根会话的团队按钮在模型按钮旁，切换后也会保存为新根会话的默认值。插件偏好和子智能体模板中的分栏只修改对应设置。
+- **更好的子智能体**把模板存到 `~/.dsh/silicon-based/config-subagents-silicon-based.json`。在「子智能体 → 默认子智能体 → 编辑」中可以单独选择模型。省略模板时使用默认子智能体，选「跟随 DSH 设置」可恢复原有模型规则。Standard、Cordis 和 PTC 在创建或分叉时可选择模板。全局默认模型、运行限制和授权仍由 DSH 管理。
 - **提示词优化**：点击时把草稿发给所选模型，开启「参考当前对话」后另附本地截取的最近几轮纯文本（超出字符预算时整条丢弃最旧消息，预算含 XML 标签开销；仅最新单条超长时按完整字符截断并以 `…` 标记）。模型结果回填前会归一化剥掉一层外层代码围栏和简短前言引导语；只回填输入框，不覆盖等待期间用户改过的新草稿。优化模型与上下文选项在「插件 → [硅基]提示词优化 → 设置」中调整。
 - **保持唤醒**：只在本机用 macOS `caffeinate` 阻止空闲休眠或关闭屏幕，仅 macOS 可用。`caffeinate` 异常退出后按退避间隔有限重试，连续快速崩溃会停止自动重试并显示开启失败，切换选项即可重试；网络/请求失败只提示可重试的同步失败，不误标为系统不支持；模式以 Host 状态为准，切会话不会强推本地缓存。
-- **输入预测**：每次预测额外调用一次模型，发送近期用户和助手的对话文本。默认跟随会话，可在「插件 → [硅基]输入预测 → 设置」单独指定模型和作为上下文的最近对话条数。会话运行中、有待处理输入或草稿已含附件时不预测；多窗口对同一进度同一参数的并发预测在 Host 合并为一次模型调用；会话有新进展后切回不再显示旧缓存建议。调用失败时跳过预测，建议不会自动发送。与独立版 0.2.0 同时启用时由合集版接管，旧版请先停用。
+- **输入预测**：每次预测额外调用一次模型，发送近期用户和助手的对话文本。默认跟随会话，可在「插件 → [硅基]输入预测 → 设置」单独指定模型和作为上下文的最近对话条数。会话运行中、有待处理输入或草稿已含附件时不预测；多窗口对同一进度同一参数的并发预测在 Host 合并为一次模型调用；会话有新进展后切回不再显示旧缓存建议。调用失败时跳过预测，建议不会自动发送。
 - **氛围**：只做本地动效，不联网。节日氛围与环境氛围在「插件 → [硅基]氛围 → 设置」中调整。
-- **工作区编辑**：直接接管右键菜单中的官方「编辑工作区…」（会话环境行上的「编辑工作区」按钮也走同一弹框），没有额外的「编辑工作区外观」菜单项。弹框保留官方全部能力：修改名称、添加/移除目录、设为主目录、不可用目录提示、目录选择器、权限判断与保存后新建页对齐；并额外提供 15 个图标、14 种颜色及系统默认项。名称与目录通过官方 Workspace 服务保存，图标与颜色写入统一存储的 `config-workspace-editor.json`。
-- **DSH 硅基配置**：各插件偏好统一存到 `~/.dsh/silicon-based/settings-silicon-based/`，`localStorage` 仅作缓存；「关闭自动审查确认弹窗」默认关闭。字体风格（思源宋体 / 霞鹜文楷）按需下载时优先直连 GitHub 固定 Release（`2.003R` / `v1.530`），失败会回退经第三方代理 `gh-proxy.com` 中转下载；两条链路都强制校验固定 SHA-256 与字体文件头后才落盘。设置里的权限确认弹窗与权限图标复用官方组件，保留全局快捷键屏蔽与焦点管理。
+- **工作区外观**通过独立右键菜单调整，沿用 `config-workspace-editor.json` 中已有的图标和颜色。名称、文件夹和主目录由官方「编辑工作区…」管理。
+- **DSH 硅基配置**将偏好保存在 `~/.dsh/silicon-based/settings-silicon-based/`，`localStorage` 作为缓存。输入框和 `/permission` 使用 DSH 的权限确认，已移除跳过自动审查确认的开关。思源宋体和霞鹜文楷按需下载固定版本 `2.003R` 和 `v1.530`。浏览器语言为中文时先尝试第三方代理 `gh-proxy.com`，其他语言先直连 GitHub，失败后切换路径。两条路径均校验 SHA-256 和字体文件头。
 - **系统通知**：只在本机读取 DSH 事件和窗口聚焦状态，并调用系统命令发出通知；正文只含会话标题、工具、问题或错误摘要，不包含智能体的具体回复，不写入日志、不发给模型、不联网。
 - **工作区重连**：不保存额外数据，也不上传信息；只在原工作目录缺失且只找到唯一同名候选文件夹时，在原位置创建目录链接并把相关会话记入新位置的 Workspace，不改写会话日志。找不到或有多个候选、原路径被占用或链接失败时只显示提示，不修改文件。自动匹配只看文件夹名，且只处理会话的原始工作目录；原位置的链接会一直保留，直到用户自行删除。
 
@@ -159,7 +151,7 @@ dsh-enhance-silicon-based/
 
 ## 开发
 
-需要 Node.js 20 或更高版本：
+测试使用内置的 `node:sqlite`，请使用 Node.js 22.13 或更高版本。
 
 ```sh
 npm ci
@@ -175,7 +167,7 @@ npm run test:runtime
 
 该脚本在 macOS 自动查找 `/Applications/DeepSeek Harness.app`（或 `~/Applications/DeepSeek Harness.app`）下的 Electron 与内置 DSH 运行时，所有测试均在隔离的临时 `DSH_HOME` 目录中进行，不读写在线会话数据。其他安装位置或系统可用 `DSH_APP_PATH` 指定 `.app`/安装根目录，或用 `ELECTRON` + `DSH_INSTALL_DIR` 显式指定可执行文件与 `dsh` 包路径；也可以在命令后追加具体测试文件路径只跑某几个文件。
 
-修改各插件 `src/` 或 `shared/` 下的客户端源码时可用 `npm run dev` 自动构建，提交时带上生成的 `client.js`。
+开发时可用 `npm run dev` 监听源码变化。提交时带上生成的 `client.js` 和回溯、删除会话包内的 `host/lifecycle.js`。后者统一从 `shared/agent-lifecycle.js` 生成。
 
 提示词优化带一组 28 条草稿的评测，子命令为 `list`、`dump` 和 `score`（`node scripts/prompt-optimizer-eval.mjs <list|dump|score>`）。脚本不调用模型：`dump` 导出草稿，真实模型改写后填入 `output` 再 `score`。
 

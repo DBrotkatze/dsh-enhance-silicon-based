@@ -52,7 +52,7 @@ import { Button, Switch, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primit
 - 不维护跨插件的全局样式文件或第二套 token；`--dsw-*` 与 ui-theme 的样式表就是全局样式层。
 - 不给官方控件再加统一的仓库封装（如 `SbcSwitch`）：直接按包名导入官方控件。
 - 共享源码统一放在仓库根 `shared/` 目录：`shared/model-picker/`（模型选择器复合组件，供模型选择器、设置模型行、子智能体设置复用）、`shared/model-catalog.js`、`shared/host-config.js`（Host 配置桥接纯逻辑）等。**不要把非插件目录放进 `packages/` 下**——构建与检查把 `packages/*` 全部视为独立插件包。
-- 共享组件由 props/label 驱动，不依赖 `ctx` 或 locale，样式局部作用域，不持有 Host、会话或运行中的插件实例状态。在 composer 的 `ModelPicker` 传入宿主 `renderSlot` 时，会渲染官方 `conversation.input.model.options` / `.pane` 扩展子槽位（保留团队协作等扩展入口）；设置页/子智能体嵌入不传 `renderSlot` 则不渲染扩展区。纯用户显示偏好（如模型图标开关、供应商栏宽度）通过 `shared/model-picker/preferences.js` 这类 localStorage 支撑的小 store 共享，由拥有桥接的插件负责与 Host 同步。
+- 模型插件在 `conversation.input.model` 注册 `ComposerModelPicker`，与 `/model` 共用会话目录。分栏保留供应商、模型徽标和思考强度滑杆。官方子槽由官方菜单独占，团队按钮单独放在 `conversation.input.right`。设置页和子智能体模板使用共享 `ModelPicker` 单选控件，不能修改当前会话。`shared/model-picker/preferences.js` 负责同步图标开关和分栏宽度，模型插件激活时负责持久化。
 
 ## 样式规范（自绘部分）
 
@@ -71,13 +71,13 @@ import { Button, Switch, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primit
 
 已迁移控件：
 
-- subagents 试点：`Switch`（模型开关）、`SegmentedTabs`（设置/模板分页）、页面级 `Button`（保存/丢弃/新建/编辑/删除/重试）。
+- 子智能体侧栏只管理模板，使用官方 `Input`、`Button`、`Tag` 和关闭图标。运行限制与模型授权使用官方设置页。
 - settings 配置页：`Switch`、`SegmentedTabs`、选项行 `Menu`（[menu.js](../packages/settings-silicon-based/src/menu.js) 只负责受控开关）；数字输入沿用 `Input`。分组/行布局对照 `GeneralSection`、`DeveloperToolsRow`、`DesktopChannelRow` 对齐了标题节奏、间距和行样式。
-- settings 工作区编辑：通过 `shell.overlay` 同 `id`（`workspace.edit-project`）+ `priority: -10` 直接接管官方「编辑工作区…」弹框，右键菜单项名称与入口保持官方原样，不新增第二个右键项。合并弹框直接复用官方注册项的 `inject`（官方请求 store、`saveProject`、`settleEditProject`、`checkFolders` 及环境 hooks）与官方 `directory.browser` Factory（通过标准 `renderFactorySlot` 渲染），只持久化额外的图标与颜色。布局对照官方 `EditProjectDialog`：官方 `Modal`、`Input`、`Button`、`Tooltip` 与图标，名称、目录在前，图标/颜色在细分隔线下；颜色只用宿主语义 token 与固定色值。
+- 工作区右键菜单单独提供「编辑工作区外观…」，使用官方 `Modal` 和 `Button`，仅保存图标与颜色。保留官方工作区编辑、权限菜单及命令确认流程。
+- 删除会话使用官方 `Modal`、`Button` 和垃圾桶图标。确认前列明删除子智能体和侧聊，初始焦点在取消按钮。忙时忽略关闭请求，结果不确定时只允许关闭。
 
 已修正的样式违规（全插件审计）：
 
-- model-picker `effort.css`：`body[data-ds-dark-theme]` 改为 `light-dark()`；effort 滑条/圆点/拇指/粒子的正圆与胶囊补 `corner-shape: round`。
 - model-picker `shared/model-picker/styles/picker.css`：去掉 `rgba(0,0,0,.06)` 字面量回退（官方已有 `--dsw-alias-interactive-bg-hover-danger`）；`pnav/resizer/row` 的 `:hover` 移入 `@media (hover: hover)`（选中行 hover 属选中态，保留在外）。
 - prompt-optimizer `style.css`：圆形按钮补 `corner-shape: round`；`:hover` 移入媒体查询。
 - mermaid `diagram.css`/`preview.css`、settings `page.css`、subagents `styles.css`：工具栏/关闭等 `:hover` 移入 `@media (hover: hover)`。
@@ -85,9 +85,9 @@ import { Button, Switch, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primit
 
 保留自绘、列为后续项：
 
-- 各插件原生 `<dialog>`/`role=dialog` 弹框（subagents 编辑/确认、rewind、delete-session、mermaid 预览）→ 官方 `Modal`。阻塞点：弹框内嵌套的自绘 `ModelPicker` 浮层用冒泡 Escape 监听，与 `Modal` 的 `useModalLayer` 冲突；需先把 `ModelPicker` 浮层改为官方 `Menu`/`MenuSurface` 或接入模态层，并浏览器实测焦点/Escape。
-- 各自绘菜单（subagents `ChoiceMenu`、settings `permission-select.js` 的菜单部分（风险确认弹窗已改为复用官方 `RiskConfirmation`、权限图标与箭头均已换官方组件）/`appearance.js`）→ 官方 `Menu`/`MenuSurface`。
-- 其余插件页面级按钮（rewind/delete-session/mermaid 工具栏）按 subagents 同样方式逐步换官方 `Button`。
+- 子智能体模板、回溯和 Mermaid 预览迁移官方 `Modal` 时，要验证嵌套菜单的焦点与 Escape。共享单选浮层已使用官方 `MenuSurface`。
+- 替换子智能体 `ChoiceMenu` 时要确认 Tab 移出菜单不会提交权限变更。外观菜单也需验证官方 `Menu` 的嵌套行为。
+- 回溯和 Mermaid 工具栏尚有页面级按钮可逐步换用官方 `Button`。
 
 ## 来源
 
