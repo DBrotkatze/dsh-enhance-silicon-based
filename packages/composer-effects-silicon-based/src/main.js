@@ -1,7 +1,6 @@
 import { ComposerEffects, ComposerEffectsSky } from './layers.js'
 import { dictionaries } from './locale.js'
-import { connectHolidaySettings, isHolidayShowing, readComposerEffect, subscribeComposerEffect, writeComposerEffect } from './preference.js'
-import { effects } from './effects/registry.js'
+import { connectComposerSettings } from './preference.js'
 import { PluginSettings } from './plugin-settings.js'
 
 const name = 'composer-effects-silicon-based'
@@ -12,22 +11,13 @@ export default {
   apply(ctx) {
     ctx.effect(() => ctx.locale.register(name, dictionaries), `${name}: dictionaries`)
     const form = ctx.configForms.get(name)
-    ctx.effect(() => connectHolidaySettings(form), `${name}: holiday preference`)
+    ctx.effect(() => connectComposerSettings(form), `${name}: preferences`)
     // This bundle owns a Host Config, so its page uses the bundle-config slot.
     ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
       name: 'plugins.bundle.config',
       key: name,
       locale: name,
-      inject: () => ({
-        form,
-        environment: {
-          effects,
-          read: readComposerEffect,
-          write: writeComposerEffect,
-          subscribe: subscribeComposerEffect,
-          isHolidayShowing,
-        },
-      }),
+      inject: () => ({ holidayForm: form }),
     }, PluginSettings))
     ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
       name: 'conversation.input.overlay',

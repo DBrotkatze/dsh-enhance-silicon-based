@@ -5,10 +5,15 @@ import overlayCss from './overlay.css'
 import skyCss from './sky.css'
 
 const h = React.createElement
+const subscribePaused = () => () => {}
+const readPaused = () => resolveEffect('off')
 
 function useActiveEffect(useMediaQuery) {
-  const selected = React.useSyncExternalStore(subscribeComposerEffect, readActiveEffect)
-  return useMediaQuery('(prefers-reduced-motion: reduce)') ? resolveEffect('off') : selected
+  const paused = useMediaQuery('(prefers-reduced-motion: reduce)')
+  return React.useSyncExternalStore(
+    paused ? subscribePaused : subscribeComposerEffect,
+    paused ? readPaused : readActiveEffect,
+  )
 }
 
 export function ComposerEffects({ useMediaQuery }) {

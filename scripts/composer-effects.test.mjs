@@ -1,19 +1,6 @@
 /**
  * composer-effects 插件测试:独立客户端的氛围槽位回调与偏好(节日开关、效果选择、粒子、存储同步)。
  * 运行:node --test scripts/composer-effects.test.mjs
-  *
- * 用例索引（11，供快速定位）：
- *   1. 节日开关默认开启，非法值被拒绝
- *   2. 未知效果 id 回退到默认落雪与冰霜
- *   3. 选择跟随存储变更，只订阅 environment 键
- *   4. 设置按注册顺序提供双语选项，每项可保存，查看设置不创建粒子
- *   5. 无效配置回退到落雪，雪花与角霜分别按需创建并复用
- *   6. 雨丝和近景水花按需创建，减少动态效果保留选择
- *   7. 存储失败仍可关闭，跨窗口同步和高度监听均可释放
- *   8. 节日氛围不在手动选项里，12 月 20–26 日自动显示
- *   9. 节日氛围不写入手动偏好，旧圣诞选择会回退
- *  10. 节日装饰各归其位：圣诞是雪、丝带和冬青
- *  11. 节日天空按需创建并复用
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -47,7 +34,7 @@ function walk(node, visit) {
 // host.boot 打开宿主偏好桥接（真实页面注入 __DSH_BOOT__ 时才会启用），host.fetch 代替网络。
 function fixture(initial, form = { getSnapshot: () => ({ status: 'ready', value: {} }), subscribe: () => () => {} }, host = {}) {
   let definition, dictionaries, subscribe, measure, registration
-  let language = 'zh'
+  const disposers = []
   const events = new Map()
   const saved = new Map(initial === undefined ? [] : [[storageKey, initial]])
   const window = {
@@ -65,6 +52,8 @@ function fixture(initial, form = { getSnapshot: () => ({ status: 'ready', value:
       return { type, props, children }
     },
     useSyncExternalStore(listen, read) { subscribe = listen; return read() },
+    useCallback: fn => fn,
+    useState: initial => [initial, () => {}],
     useRef: current => ({ current }),
     useId: () => `effect-${++id}`,
     useLayoutEffect(fn) { measure = fn },
@@ -77,14 +66,15 @@ function fixture(initial, form = { getSnapshot: () => ({ status: 'ready', value:
   }
   vm.runInNewContext(source, {
     window, ResizeObserver, fetch: host.fetch, Date: host.Date ?? defaultClock.Date,
+    BroadcastChannel: host.BroadcastChannel,
     setTimeout: host.setTimeout ?? setTimeout, clearTimeout: host.clearTimeout ?? clearTimeout,
   })
   const slots = {}
-  definition.factory(() => react).apply({
-    effect: run => run(),
+  const primitives = { Button: 'Button', Menu: 'Menu', Switch: 'Switch', IconChevronDownOutlineRegular: 'Chevron' }
+  definition.factory(id => id === 'react' ? react : primitives).apply({
+    effect(run) { disposers.push(run()) },
     configForms: { get: () => form },
-    inject() {},
-    locale: { register(_, value) { dictionaries = value }, bind: () => key => dictionaries[language][key] },
+    locale: { register(_, value) { dictionaries = value } },
     slots: {
       inject: (_, run) => run(),
       register(options, render) {
@@ -94,22 +84,20 @@ function fixture(initial, form = { getSnapshot: () => ({ status: 'ready', value:
     },
   })
   assert.equal(slots['settings.general.item'], undefined)
-  const face = registration?.options.inject?.() ?? {}
-  const environment = face.environment
-  const disconnect = () => {}
-  const settings = (lang = 'zh') => {
-    language = lang
-    const selected = environment.read().id
-    return {
-      value: selected,
-      onChange: id => environment.write(id),
-      options: environment.effects.map(({ id }) => ({ id, label: dictionaries[lang][`option.${id}`] })),
-      hint: environment.isHolidayShowing()
-        ? dictionaries[lang].seasonal
-        : props.useMediaQuery() ? dictionaries[lang].reduced : dictionaries[lang].description,
-    }
-  }
+  const disconnect = () => { for (const dispose of disposers) dispose?.() }
   const props = { useMediaQuery: () => false }
+  const settings = (lang = 'zh') => {
+    const view = registration.component({
+      ...registration.options.inject(), ...props, view: 'page', form: undefined, t: key => dictionaries[lang][key],
+    })
+    let menu, holiday, hint
+    walk(view, node => {
+      if (node.type === 'Menu') menu = node.props
+      if (node.type === 'Switch') holiday = node.props
+      if (node.props?.className === 'ce-hint') hint = node.children[0]
+    })
+    return { value: menu.selectedId, onChange: menu.onSelect, options: menu.items, anchor: menu.anchor, holiday, hint }
+  }
   return {
     saved, events, nodes, props, settings, observer, disconnect, storage: window.localStorage,
     hint: () => settings().hint,
@@ -151,6 +139,12 @@ test('选择跟随存储变更，只订阅 environment 键', () => {
   assert.equal(f.overlay().props['data-sce-effect'], 'rain')
   let changes = 0
   const unsubscribe = f.subscribe(() => changes++)
+  let reads = 0
+  f.storage.getItem = key => { reads++; return f.saved.get(key) }
+  f.overlay()
+  f.sky()
+  f.settings()
+  assert.equal(reads, 1, '有订阅时两个图层和设置共用缓存')
   f.events.get('storage')({ key: 'other' })
   assert.equal(changes, 0)
   f.saved.set(storageKey, 'off')
@@ -158,6 +152,7 @@ test('选择跟随存储变更，只订阅 environment 键', () => {
   assert.equal(changes, 1)
   assert.equal(f.overlay(), null)
   assert.equal(f.sky(), null)
+  assert.equal(reads, 2, '跨窗口修改后只重新读取一次')
   f.props.useMediaQuery = () => true
   assert.equal(f.sky(), null)
   assert.match(f.hint(), /减少动态效果/)
@@ -167,10 +162,29 @@ test('选择跟随存储变更，只订阅 environment 键', () => {
   assert.equal(f.saved.get(storageKey), 'rain')
   unsubscribe()
   assert.equal(f.events.size, 0)
+  f.saved.set(storageKey, 'off')
+  assert.equal(f.overlay(), null, '无订阅时不使用旧缓存')
+})
+
+test('卸载时关闭配置广播，忽略未完成的宿主读取', async () => {
+  let respond, closed = 0
+  const f = fixture('rain', undefined, {
+    boot: true,
+    BroadcastChannel: class { close() { closed++ } },
+    fetch: () => new Promise(resolve => { respond = resolve }),
+  })
+  await settle()
+  f.disconnect()
+  assert.equal(closed, 1)
+  respond({ ok: true, json: async () => ({ ok: true, revision: 7, data: { environment: 'off' } }) })
+  await settle()
+  assert.equal(f.saved.get(storageKey), 'rain')
 })
 
 test('设置按注册顺序提供双语选项，每项可保存，查看设置不创建粒子', () => {
   const f = fixture()
+  assert.equal(f.settings().anchor.type, 'Button')
+  assert.equal(f.settings().anchor.props['aria-label'], '环境氛围 落雪与冰霜')
   const options = lang => f.settings(lang).options
   const ids = lang => Array.from(options(lang), option => option.id)
   const available = ids('zh')
@@ -287,6 +301,13 @@ test('节日氛围不在手动选项里，只在本地 12 月 20–26 日自动�
   assert.equal(f.settings().value, 'rain')
   assert.match(f.hint(), /节日彩蛋氛围正在显示/)
   assert.match(f.hint(), /活动结束后恢复/)
+  f.props.useMediaQuery = () => true
+  assert.equal(f.sky(), null)
+  const stop = f.subscribe(() => {})
+  assert.equal(f.events.size, 0, '暂停的图层无需订阅偏好')
+  stop()
+  assert.match(f.hint(), /减少动态效果/)
+  f.props.useMediaQuery = () => false
   clock.set(new Date(2026, 11, 26, 23, 59, 59, 999))
   assert.equal(f.overlay().props['data-sce-effect'], 'christmas', '26 日包含在时段内')
   clock.set(new Date(2026, 11, 27))
@@ -307,18 +328,34 @@ test('节日氛围不写入手动偏好，节日开关可以关闭自动展示',
   const form = {
     getSnapshot: () => snapshot,
     subscribe: listener => { formListeners.add(listener); return () => formListeners.delete(listener) },
+    set: async (field, value) => {
+      assert.equal(field, 'holiday')
+      snapshot = { ...snapshot, value: { holiday: value } }
+      for (const listener of formListeners) listener()
+    },
   }
-  const f = fixture('rain', form, { Date: clock.Date })
+  const timers = new Set()
+  const f = fixture('rain', form, {
+    Date: clock.Date,
+    setTimeout: fn => { timers.add(fn); return fn },
+    clearTimeout: fn => timers.delete(fn),
+  })
   assert.equal(f.overlay().props['data-sce-effect'], 'christmas', '默认自动展示')
-  holiday = false
-  snapshot = { status: 'ready', writable: true, value: { holiday } }
-  for (const listener of formListeners) listener()
+  const stop = f.subscribe(() => {})
+  assert.equal(timers.size, 1)
+  f.settings().holiday.onChange(false)
+  assert.equal(f.settings().holiday.checked, false)
+  assert.equal(timers.size, 0, '关闭节日氛围后停止午夜计时器')
   assert.equal(f.overlay().props['data-sce-effect'], 'rain', '关闭圣诞开关后恢复手动选择')
-  assert.doesNotMatch(f.hint(), /节日氛围正在显示/)
-  holiday = true
-  snapshot = { status: 'ready', writable: true, value: { holiday } }
-  for (const listener of formListeners) listener()
+  assert.match(f.hint(), /选择输入框周围的效果/)
+  f.settings().holiday.onChange(true)
+  assert.equal(timers.size, 1)
   assert.equal(f.overlay().props['data-sce-effect'], 'christmas')
+  assert.equal(f.saved.get(storageKey), 'rain')
+  f.disconnect()
+  assert.equal(formListeners.size, 0)
+  assert.equal(timers.size, 0)
+  stop()
 })
 
 test('本地午夜到来时刷新节日氛围并回收定时器', () => {

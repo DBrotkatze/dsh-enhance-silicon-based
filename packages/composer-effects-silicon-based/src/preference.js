@@ -6,11 +6,17 @@ const listeners = new Set()
 
 // Keep the current selection usable even when storage rejects writes.
 let sessionEffect
+let cachedEffect
+let composerHostConfig
 
 export function readComposerEffect() {
   if (sessionEffect !== undefined) return sessionEffect
+  if (cachedEffect !== undefined) return cachedEffect
   try {
-    return resolveSelectable(window.localStorage?.getItem(storageKey))
+    const selected = resolveSelectable(window.localStorage?.getItem(storageKey))
+    // Only cache while the storage listener can invalidate it.
+    if (listeners.size) cachedEffect = selected
+    return selected
   } catch {
     return resolveSelectable()
   }
@@ -37,13 +43,30 @@ export function isHolidayShowing(now = new Date()) {
   return holidayEnabled() && Boolean(seasonalEffect(now))
 }
 
-export function connectHolidaySettings(form) {
+export function connectComposerSettings(form) {
   holidayForm = form
-  const unsubscribe = form?.subscribe(notify) ?? (() => {})
+  const config = createHostConfig({
+    id: 'composer-effects-silicon-based',
+    defaults: { environment: resolveSelectable().id },
+    collect: () => ({ environment: readComposerEffect().id }),
+    apply: data => {
+      if (composerHostConfig === config) applyPreference(data?.environment)
+    },
+  })
+  composerHostConfig = config
+  const unsubscribe = form.subscribe(() => {
+    scheduleMidnight()
+    notify()
+  })
+  scheduleMidnight()
   notify()
   return () => {
     unsubscribe()
-    if (holidayForm === form) holidayForm = undefined
+    config.dispose()
+    if (composerHostConfig !== config) return
+    composerHostConfig = undefined
+    holidayForm = undefined
+    scheduleMidnight()
     notify()
   }
 }
@@ -53,20 +76,21 @@ export function connectHolidaySettings(form) {
 let midnightTimer
 
 function scheduleMidnight() {
+  clearTimeout(midnightTimer)
+  midnightTimer = undefined
+  if (!listeners.size || !holidayForm || !holidayEnabled()) return
   const now = new Date()
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
   midnightTimer = setTimeout(() => {
-    midnightTimer = undefined
-    if (listeners.size) {
-      scheduleMidnight()
-      notify()
-    }
+    scheduleMidnight()
+    notify()
   }, Math.max(1, next.getTime() - now.getTime()))
 }
 
 function onStorage(event) {
   if (event.key !== null && event.key !== storageKey) return
   sessionEffect = undefined
+  cachedEffect = undefined
   notify()
 }
 
@@ -80,26 +104,20 @@ export function subscribeComposerEffect(listener) {
     listeners.delete(listener)
     if (listeners.size === 0) {
       window.removeEventListener('storage', onStorage)
-      clearTimeout(midnightTimer)
-      midnightTimer = undefined
+      cachedEffect = undefined
+      scheduleMidnight()
     }
   }
 }
 
 export function writeComposerEffect(value) {
+  applyPreference(value)
+  void composerHostConfig?.sync().catch(() => { /* local choice already applied; Host sync is best-effort */ })
+}
+
+function applyPreference(value) {
   const next = resolveSelectable(value)
-  try {
-    window.localStorage.setItem(storageKey, next.id)
-    sessionEffect = undefined
-  } catch {
-    sessionEffect = next
-  }
-  notify()
-  void composerHostConfig.sync().catch(() => { /* local choice already applied; Host sync is best-effort */ })
-}
-
-function applyHostPreference(data) {
-  const next = resolveSelectable(data?.environment)
+  cachedEffect = undefined
   try {
     window.localStorage.setItem(storageKey, next.id)
     sessionEffect = undefined
@@ -108,10 +126,3 @@ function applyHostPreference(data) {
   }
   notify()
 }
-
-const composerHostConfig = createHostConfig({
-  id: 'composer-effects-silicon-based',
-  defaults: { environment: resolveSelectable().id },
-  collect: () => ({ environment: readComposerEffect().id }),
-  apply: applyHostPreference,
-})

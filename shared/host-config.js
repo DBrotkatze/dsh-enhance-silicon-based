@@ -28,7 +28,7 @@ function deepEqual(a, b) {
   return ka.length === kb.length && ka.every(k => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]))
 }
 
-export function createHostConfig({ id, collect, apply, defaults = {}, fetchImpl, force = false, onError }) {
+export function createHostConfig({ id, collect, apply, defaults = {}, fetchImpl, force = false, onError, mergeFields = {} }) {
   const enabled = force || Boolean(globalThis.window?.__DSH_BOOT__)
   const doFetch = fetchImpl ?? ((...args) => globalThis.fetch(...args))
   const instanceToken = Math.random().toString(36).slice(2)
@@ -38,14 +38,43 @@ export function createHostConfig({ id, collect, apply, defaults = {}, fetchImpl,
   let disposed = false
   let chain = Promise.resolve()
   let openBatch = null
-  let localEdits = 0
+  let dirty = false
 
-  function applyAndRecord(data) {
-    apply(data)
-    lastSynced = clone(collect())
+  function enqueue(run) {
+    const task = chain.then(run)
+    chain = task.catch(() => { /* a failed save must not block the next one */ })
+    return task
   }
 
-  const useChannel = typeof fetchImpl !== 'function'
+  function assertOpen() {
+    if (disposed) throw Object.assign(new Error('config bridge disposed'), { code: 'closed' })
+  }
+
+  function adoptRemote(data) {
+    revision = data.revision ?? 0
+    serverData = clone(data.data ?? {})
+    const remote = { ...defaults, ...serverData }
+    if (!dirty) {
+      apply(remote)
+      lastSynced = clone(collect())
+      return
+    }
+    // Rebase against the last confirmed values. Merged local fields remain
+    // unsaved until POST succeeds, including across successive conflicts.
+    const merged = { ...remote }
+    const local = collect()
+    for (const key of Object.keys(local)) {
+      if (lastSynced && deepEqual(local[key], lastSynced[key])) continue
+      // Keep structured choices such as { provider, model } atomic unless explicitly opted in.
+      merged[key] = Object.hasOwn(mergeFields, key)
+        ? mergeFields[key](lastSynced?.[key], local[key], remote[key])
+        : local[key]
+    }
+    lastSynced = clone(remote)
+    if (!deepEqual(merged, local)) apply(merged)
+  }
+
+  const useChannel = enabled && typeof fetchImpl !== 'function'
     && typeof globalThis.window !== 'undefined'
     && typeof globalThis.BroadcastChannel === 'function'
   let channel = null
@@ -55,16 +84,18 @@ export function createHostConfig({ id, collect, apply, defaults = {}, fetchImpl,
       channel.onmessage = (event) => {
         const msg = event?.data
         if (disposed || !msg || msg.type !== 'config-written' || msg.id !== id || msg.senderId === instanceToken) return
-        if (typeof msg.revision === 'number' && msg.revision > revision) revision = msg.revision
-        if (!openBatch && msg.data && typeof msg.data === 'object') {
-          serverData = clone(msg.data)
-          applyAndRecord({ ...defaults, ...serverData })
-        }
+        if (!Number.isSafeInteger(msg.revision) || !msg.data || typeof msg.data !== 'object') return
+        // Never advance the revision separately from its data. With unsaved
+        // edits, a stale POST must conflict so that the Host can supply a fresh base.
+        enqueue(() => {
+          if (!disposed && !dirty && msg.revision > revision) adoptRemote(msg)
+        })
       }
     } catch { channel = null }
   }
 
   async function request(method, body) {
+    assertOpen()
     const res = await doFetch(
       method === 'GET' ? `${API}?id=${encodeURIComponent(id)}` : API,
       method === 'GET' ? undefined : {
@@ -83,96 +114,70 @@ export function createHostConfig({ id, collect, apply, defaults = {}, fetchImpl,
   }
 
   async function pushLoop() {
+    dirty = true
     let attempts = 0
     while (true) {
-      const payload = { ...defaults, ...serverData, ...collect() }
+      assertOpen()
+      const sent = clone(collect())
+      const payload = { ...defaults, ...serverData, ...sent }
       try {
         const res = await request('POST', { id, data: payload, revision })
         revision = res.revision ?? revision + 1
         serverData = clone(res.data && typeof res.data === 'object' ? res.data : payload)
-        lastSynced = clone(collect())
+        lastSynced = sent
+        dirty = Boolean(openBatch)
         try { channel?.postMessage({ type: 'config-written', id, revision, data: serverData, senderId: instanceToken }) } catch { /* closed channel */ }
         return { ok: true, data: serverData }
       } catch (error) {
         if (error?.code !== 'conflict' || attempts >= MAX_CONFLICT_RETRIES) throw error
         attempts += 1
         const fresh = await request('GET')
-        revision = fresh.revision ?? 0
-        serverData = fresh.data && typeof fresh.data === 'object' ? clone(fresh.data) : {}
-        const localNow = collect()
-        const merged = { ...defaults, ...serverData }
-        if (lastSynced === undefined) {
-          for (const key of Object.keys(localNow)) merged[key] = clone(localNow[key])
-        } else {
-          for (const key of Object.keys(localNow)) {
-            // Keep local fields the user touched since last sync; adopt fresh
-            // remote values for untouched fields.
-            if (!deepEqual(localNow[key], lastSynced[key])) merged[key] = clone(localNow[key])
-          }
-        }
-        applyAndRecord(merged)
+        assertOpen()
+        adoptRemote(fresh)
       }
     }
-  }
-
-  function runBatch(batch) {
-    if (openBatch === batch) openBatch = null
-    pushLoop()
-      .then(batch.resolve, batch.reject)
-      .catch(() => { /* batch.reject never throws */ })
   }
 
   function sync() {
     if (!enabled) return Promise.resolve({ ok: true, localOnly: true })
     if (disposed) return Promise.reject(Object.assign(new Error('config bridge disposed'), { code: 'closed' }))
-    localEdits += 1
-    if (openBatch) return openBatch.promise
-    let resolveFn, rejectFn
-    const promise = new Promise((resolve, reject) => { resolveFn = resolve; rejectFn = reject })
-    const batch = { resolve: resolveFn, reject: rejectFn }
-    openBatch = batch
-    const task = chain.then(() => runBatch(batch), () => runBatch(batch))
-    chain = task.catch(() => { /* keep serial queue alive */ })
-    return promise
+    dirty = true
+    openBatch ??= enqueue(() => {
+      openBatch = null
+      return pushLoop()
+    })
+    return openBatch
   }
 
   function init() {
     if (!enabled || disposed) return Promise.resolve({ ok: false })
-    const editsAtStart = localEdits
-    const task = chain.then(async () => {
+    return enqueue(async () => {
       try {
         const data = await request('GET')
-        revision = data.revision ?? 0
-        serverData = data.data && typeof data.data === 'object' ? clone(data.data) : {}
+        assertOpen()
         if (data.absent) {
-          // Seed only real user values; a fresh install leaves no file behind.
-          // If a push batch is already queued behind init, it will persist on
-          // this revision without an extra duplicate POST here.
+          revision = data.revision ?? 0
+          serverData = {}
+          lastSynced = clone(defaults)
           if (openBatch) return { ok: true, deferredToQueuedPush: true }
-          if (localEdits > editsAtStart || !deepEqual(collect(), defaults)) {
-            return await pushLoop()
-          }
-          lastSynced = clone(collect())
-          return { ok: true, seeded: false }
+          if (!deepEqual(collect(), defaults)) return await pushLoop()
+        } else {
+          adoptRemote(data)
         }
-        if (localEdits === editsAtStart && !openBatch) {
-          applyAndRecord({ ...defaults, ...serverData })
-          return { ok: true, seeded: false }
-        }
-        // Local changes happened while GET was in flight: do not apply stale
-        // server values over them. A queued push (if any) persists them; otherwise
-        // push now on the fresh revision.
-        if (!openBatch) return await pushLoop()
-        return { ok: true, deferredToQueuedPush: true }
+        return openBatch ? { ok: true, deferredToQueuedPush: true } : { ok: true, seeded: false }
       } catch (error) {
+        if (disposed) return { ok: false }
         try { onError?.(error, 'init') } catch { /* observer cannot break init */ }
         return { ok: false, error }
       }
     })
-    chain = task.catch(() => { /* keep queue alive */ })
-    return task
   }
 
+  // Capture the cache before the first queued GET so even synchronous edits
+  // can be distinguished from untouched values in a stale local cache.
+  if (enabled) {
+    try { lastSynced = clone(collect()) } catch { /* unknown baseline: retain all fields on an early edit */ }
+  }
   const ready = init()
 
   return {

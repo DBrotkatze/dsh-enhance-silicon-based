@@ -775,7 +775,7 @@ var client = (() => {
     const ka = Object.keys(a), kb = Object.keys(b);
     return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]));
   }
-  function createHostConfig({ id, collect, apply, defaults = {}, fetchImpl, force = false, onError }) {
+  function createHostConfig({ id, collect, apply, defaults = {}, fetchImpl, force = false, onError, mergeFields = {} }) {
     const enabled = force || Boolean(globalThis.window?.__DSH_BOOT__);
     const doFetch = fetchImpl ?? ((...args) => globalThis.fetch(...args));
     const instanceToken = Math.random().toString(36).slice(2);
@@ -785,12 +785,35 @@ var client = (() => {
     let disposed = false;
     let chain = Promise.resolve();
     let openBatch = null;
-    let localEdits = 0;
-    function applyAndRecord(data) {
-      apply(data);
-      lastSynced = clone(collect());
+    let dirty = false;
+    function enqueue(run) {
+      const task = chain.then(run);
+      chain = task.catch(() => {
+      });
+      return task;
     }
-    const useChannel = typeof fetchImpl !== "function" && typeof globalThis.window !== "undefined" && typeof globalThis.BroadcastChannel === "function";
+    function assertOpen() {
+      if (disposed) throw Object.assign(new Error("config bridge disposed"), { code: "closed" });
+    }
+    function adoptRemote(data) {
+      revision = data.revision ?? 0;
+      serverData = clone(data.data ?? {});
+      const remote = { ...defaults, ...serverData };
+      if (!dirty) {
+        apply(remote);
+        lastSynced = clone(collect());
+        return;
+      }
+      const merged = { ...remote };
+      const local = collect();
+      for (const key of Object.keys(local)) {
+        if (lastSynced && deepEqual(local[key], lastSynced[key])) continue;
+        merged[key] = Object.hasOwn(mergeFields, key) ? mergeFields[key](lastSynced?.[key], local[key], remote[key]) : local[key];
+      }
+      lastSynced = clone(remote);
+      if (!deepEqual(merged, local)) apply(merged);
+    }
+    const useChannel = enabled && typeof fetchImpl !== "function" && typeof globalThis.window !== "undefined" && typeof globalThis.BroadcastChannel === "function";
     let channel = null;
     if (useChannel) {
       try {
@@ -798,17 +821,17 @@ var client = (() => {
         channel.onmessage = (event) => {
           const msg = event?.data;
           if (disposed || !msg || msg.type !== "config-written" || msg.id !== id || msg.senderId === instanceToken) return;
-          if (typeof msg.revision === "number" && msg.revision > revision) revision = msg.revision;
-          if (!openBatch && msg.data && typeof msg.data === "object") {
-            serverData = clone(msg.data);
-            applyAndRecord({ ...defaults, ...serverData });
-          }
+          if (!Number.isSafeInteger(msg.revision) || !msg.data || typeof msg.data !== "object") return;
+          enqueue(() => {
+            if (!disposed && !dirty && msg.revision > revision) adoptRemote(msg);
+          });
         };
       } catch {
         channel = null;
       }
     }
     async function request(method, body) {
+      assertOpen();
       const res = await doFetch(
         method === "GET" ? `${API}?id=${encodeURIComponent(id)}` : API,
         method === "GET" ? void 0 : {
@@ -827,14 +850,18 @@ var client = (() => {
       return data;
     }
     async function pushLoop() {
+      dirty = true;
       let attempts = 0;
       while (true) {
-        const payload = { ...defaults, ...serverData, ...collect() };
+        assertOpen();
+        const sent = clone(collect());
+        const payload = { ...defaults, ...serverData, ...sent };
         try {
           const res = await request("POST", { id, data: payload, revision });
           revision = res.revision ?? revision + 1;
           serverData = clone(res.data && typeof res.data === "object" ? res.data : payload);
-          lastSynced = clone(collect());
+          lastSynced = sent;
+          dirty = Boolean(openBatch);
           try {
             channel?.postMessage({ type: "config-written", id, revision, data: serverData, senderId: instanceToken });
           } catch {
@@ -844,66 +871,39 @@ var client = (() => {
           if (error?.code !== "conflict" || attempts >= MAX_CONFLICT_RETRIES) throw error;
           attempts += 1;
           const fresh = await request("GET");
-          revision = fresh.revision ?? 0;
-          serverData = fresh.data && typeof fresh.data === "object" ? clone(fresh.data) : {};
-          const localNow = collect();
-          const merged = { ...defaults, ...serverData };
-          if (lastSynced === void 0) {
-            for (const key of Object.keys(localNow)) merged[key] = clone(localNow[key]);
-          } else {
-            for (const key of Object.keys(localNow)) {
-              if (!deepEqual(localNow[key], lastSynced[key])) merged[key] = clone(localNow[key]);
-            }
-          }
-          applyAndRecord(merged);
+          assertOpen();
+          adoptRemote(fresh);
         }
       }
-    }
-    function runBatch(batch) {
-      if (openBatch === batch) openBatch = null;
-      pushLoop().then(batch.resolve, batch.reject).catch(() => {
-      });
     }
     function sync() {
       if (!enabled) return Promise.resolve({ ok: true, localOnly: true });
       if (disposed) return Promise.reject(Object.assign(new Error("config bridge disposed"), { code: "closed" }));
-      localEdits += 1;
-      if (openBatch) return openBatch.promise;
-      let resolveFn, rejectFn;
-      const promise = new Promise((resolve, reject) => {
-        resolveFn = resolve;
-        rejectFn = reject;
+      dirty = true;
+      openBatch ??= enqueue(() => {
+        openBatch = null;
+        return pushLoop();
       });
-      const batch = { resolve: resolveFn, reject: rejectFn };
-      openBatch = batch;
-      const task = chain.then(() => runBatch(batch), () => runBatch(batch));
-      chain = task.catch(() => {
-      });
-      return promise;
+      return openBatch;
     }
     function init() {
       if (!enabled || disposed) return Promise.resolve({ ok: false });
-      const editsAtStart = localEdits;
-      const task = chain.then(async () => {
+      return enqueue(async () => {
         try {
           const data = await request("GET");
-          revision = data.revision ?? 0;
-          serverData = data.data && typeof data.data === "object" ? clone(data.data) : {};
+          assertOpen();
           if (data.absent) {
+            revision = data.revision ?? 0;
+            serverData = {};
+            lastSynced = clone(defaults);
             if (openBatch) return { ok: true, deferredToQueuedPush: true };
-            if (localEdits > editsAtStart || !deepEqual(collect(), defaults)) {
-              return await pushLoop();
-            }
-            lastSynced = clone(collect());
-            return { ok: true, seeded: false };
+            if (!deepEqual(collect(), defaults)) return await pushLoop();
+          } else {
+            adoptRemote(data);
           }
-          if (localEdits === editsAtStart && !openBatch) {
-            applyAndRecord({ ...defaults, ...serverData });
-            return { ok: true, seeded: false };
-          }
-          if (!openBatch) return await pushLoop();
-          return { ok: true, deferredToQueuedPush: true };
+          return openBatch ? { ok: true, deferredToQueuedPush: true } : { ok: true, seeded: false };
         } catch (error) {
+          if (disposed) return { ok: false };
           try {
             onError?.(error, "init");
           } catch {
@@ -911,9 +911,12 @@ var client = (() => {
           return { ok: false, error };
         }
       });
-      chain = task.catch(() => {
-      });
-      return task;
+    }
+    if (enabled) {
+      try {
+        lastSynced = clone(collect());
+      } catch {
+      }
     }
     const ready = init();
     return {
@@ -935,10 +938,15 @@ var client = (() => {
   var storageKey = "dsh.silicon-based.composer-effects.environment";
   var listeners = /* @__PURE__ */ new Set();
   var sessionEffect;
+  var cachedEffect;
+  var composerHostConfig;
   function readComposerEffect() {
     if (sessionEffect !== void 0) return sessionEffect;
+    if (cachedEffect !== void 0) return cachedEffect;
     try {
-      return resolveSelectable(window.localStorage?.getItem(storageKey));
+      const selected = resolveSelectable(window.localStorage?.getItem(storageKey));
+      if (listeners.size) cachedEffect = selected;
+      return selected;
     } catch {
       return resolveSelectable();
     }
@@ -957,32 +965,49 @@ var client = (() => {
   function isHolidayShowing(now = /* @__PURE__ */ new Date()) {
     return holidayEnabled() && Boolean(seasonalEffect(now));
   }
-  function connectHolidaySettings(form) {
+  function connectComposerSettings(form) {
     holidayForm = form;
-    const unsubscribe = form?.subscribe(notify) ?? (() => {
+    const config = createHostConfig({
+      id: "composer-effects-silicon-based",
+      defaults: { environment: resolveSelectable().id },
+      collect: () => ({ environment: readComposerEffect().id }),
+      apply: (data) => {
+        if (composerHostConfig === config) applyPreference(data?.environment);
+      }
     });
+    composerHostConfig = config;
+    const unsubscribe = form.subscribe(() => {
+      scheduleMidnight();
+      notify();
+    });
+    scheduleMidnight();
     notify();
     return () => {
       unsubscribe();
-      if (holidayForm === form) holidayForm = void 0;
+      config.dispose();
+      if (composerHostConfig !== config) return;
+      composerHostConfig = void 0;
+      holidayForm = void 0;
+      scheduleMidnight();
       notify();
     };
   }
   var midnightTimer;
   function scheduleMidnight() {
+    clearTimeout(midnightTimer);
+    midnightTimer = void 0;
+    if (!listeners.size || !holidayForm || !holidayEnabled()) return;
     const now = /* @__PURE__ */ new Date();
     const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     midnightTimer = setTimeout(() => {
-      midnightTimer = void 0;
-      if (listeners.size) {
-        scheduleMidnight();
-        notify();
-      }
+      scheduleMidnight();
+      notify();
     }, Math.max(1, next.getTime() - now.getTime()));
   }
   function onStorage(event) {
     if (event.key !== null && event.key !== storageKey) return;
     sessionEffect = void 0;
+    cachedEffect = void 0;
     notify();
   }
   function subscribeComposerEffect(listener) {
@@ -995,25 +1020,19 @@ var client = (() => {
       listeners.delete(listener);
       if (listeners.size === 0) {
         window.removeEventListener("storage", onStorage);
-        clearTimeout(midnightTimer);
-        midnightTimer = void 0;
+        cachedEffect = void 0;
+        scheduleMidnight();
       }
     };
   }
   function writeComposerEffect(value) {
-    const next = resolveSelectable(value);
-    try {
-      window.localStorage.setItem(storageKey, next.id);
-      sessionEffect = void 0;
-    } catch {
-      sessionEffect = next;
-    }
-    notify();
-    void composerHostConfig.sync().catch(() => {
+    applyPreference(value);
+    void composerHostConfig?.sync().catch(() => {
     });
   }
-  function applyHostPreference(data) {
-    const next = resolveSelectable(data?.environment);
+  function applyPreference(value) {
+    const next = resolveSelectable(value);
+    cachedEffect = void 0;
     try {
       window.localStorage.setItem(storageKey, next.id);
       sessionEffect = void 0;
@@ -1022,12 +1041,6 @@ var client = (() => {
     }
     notify();
   }
-  var composerHostConfig = createHostConfig({
-    id: "composer-effects-silicon-based",
-    defaults: { environment: resolveSelectable().id },
-    collect: () => ({ environment: readComposerEffect().id }),
-    apply: applyHostPreference
-  });
 
   // src/overlay.css
   var overlay_default = "[data-composer-card]:has(.sce-fx) {\n  isolation: isolate;\n}\n\n.sce-root {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 0;\n  z-index: -1;\n  pointer-events: none;\n}\n\n.sce-fx {\n  box-sizing: border-box;\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: var(--sce-h, 0px);\n  z-index: -1;\n  overflow: hidden;\n  border-radius: var(--dsw-radius-panel);\n  pointer-events: none;\n  user-select: none;\n  -webkit-user-select: none;\n  contain: strict;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .sce-root {\n    display: none;\n  }\n}\n";
@@ -1037,9 +1050,15 @@ var client = (() => {
 
   // src/layers.js
   var h7 = import_react7.default.createElement;
+  var subscribePaused = () => () => {
+  };
+  var readPaused = () => resolveEffect("off");
   function useActiveEffect(useMediaQuery) {
-    const selected = import_react7.default.useSyncExternalStore(subscribeComposerEffect, readActiveEffect);
-    return useMediaQuery("(prefers-reduced-motion: reduce)") ? resolveEffect("off") : selected;
+    const paused = useMediaQuery("(prefers-reduced-motion: reduce)");
+    return import_react7.default.useSyncExternalStore(
+      paused ? subscribePaused : subscribeComposerEffect,
+      paused ? readPaused : readActiveEffect
+    );
   }
   function ComposerEffects({ useMediaQuery }) {
     const effect = useActiveEffect(useMediaQuery);
@@ -1089,6 +1108,7 @@ var client = (() => {
   var dictionaries = {
     en: {
       title: "Atmosphere",
+      saveFailed: "Could not save the holiday setting. Please try again.",
       holiday: "Holiday atmosphere",
       holidayHint: "A surprise holiday atmosphere.",
       description: "Choose a background effect for the composer.",
@@ -1099,6 +1119,7 @@ var client = (() => {
     },
     zh: {
       title: "氛围",
+      saveFailed: "节日氛围设置保存失败，请重试。",
       holiday: "节日氛围",
       holidayHint: "节日出现的彩蛋氛围。",
       description: "选择输入框周围的效果。",
@@ -1114,7 +1135,7 @@ var client = (() => {
   var import_client = __require("@deepseek-ai/dsh-client-ui-primitives/client");
 
   // src/plugin-settings.css
-  var plugin_settings_default = ".ce-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px 24px;\n  padding: 12px 0;\n}\n\n.ce-row + .ce-row {\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.ce-text {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.ce-label {\n  display: block;\n  font-size: 13px;\n  font-weight: 500;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-primary);\n}\n\n.ce-hint {\n  margin: 4px 0 0;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.ce-select-wrap {\n  flex: 0 0 200px;\n  width: 200px;\n  max-width: 100%;\n  display: flex;\n  justify-content: flex-end;\n}\n\n.ce-select {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  box-sizing: border-box;\n  width: 100%;\n  height: 36px;\n  padding: 0 14px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-module-platform);\n  font: inherit;\n  font-size: 14px;\n  line-height: 22px;\n  color: var(--dsw-alias-label-primary);\n  cursor: pointer;\n}\n\n.ce-select:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n.ce-select svg {\n  flex: none;\n}\n\n@media (hover: hover) {\n  .ce-select:enabled:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n  }\n}\n";
+  var plugin_settings_default = ".ce-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px 24px;\n  padding: 12px 0;\n}\n\n.ce-row + .ce-row {\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.ce-text {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.ce-label {\n  display: block;\n  font-size: 13px;\n  font-weight: 500;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-primary);\n}\n\n.ce-hint {\n  margin: 4px 0 0;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.ce-select-wrap {\n  max-width: 100%;\n  margin-inline-start: auto;\n}\n";
 
   // src/plugin-settings.js
   var h8 = import_react8.default.createElement;
@@ -1123,28 +1144,31 @@ var client = (() => {
     const id = readComposerEffect().id;
     const seasonal2 = isHolidayShowing();
     const key = `${id}:${seasonal2}`;
-    if (!environmentSnapshots.has(key)) environmentSnapshots.set(key, { environment: id });
+    if (!environmentSnapshots.has(key)) environmentSnapshots.set(key, { id, seasonal: seasonal2 });
     return environmentSnapshots.get(key);
   }
-  function PluginSettings({ form, t, useMediaQuery }) {
+  function PluginSettings({ holidayForm: form, t, useMediaQuery }) {
     const subscribe = import_react8.default.useCallback((listener) => form.subscribe(listener), [form]);
     const getSnapshot = import_react8.default.useCallback(() => form.getSnapshot(), [form]);
     const holiday = import_react8.default.useSyncExternalStore(subscribe, getSnapshot);
     const environment = import_react8.default.useSyncExternalStore(subscribeComposerEffect, environmentSnapshot);
     const [busy, setBusy] = import_react8.default.useState(false);
+    const [failed, setFailed] = import_react8.default.useState(false);
     const [menuOpen, setMenuOpen] = import_react8.default.useState(false);
     const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     const holidayValue = holiday.value?.holiday !== false;
     const writable = holiday.status === "ready" && holiday.writable && !busy;
-    const hint = reducedMotion ? t("reduced") : isHolidayShowing() ? t("seasonal") : t("description");
+    const hint = reducedMotion ? t("reduced") : environment.seasonal ? t("seasonal") : t("description");
     const options = effects.map((effect) => ({ id: effect.id, label: t(`option.${effect.id}`) }));
-    const selected = options.find((option) => option.id === environment.environment);
+    const selected = options.find((option) => option.id === environment.id);
     async function toggleHoliday(next) {
       if (!writable) return;
       setBusy(true);
+      setFailed(false);
       try {
-        await form.set("holiday", next);
+        if (await form.set("holiday", next) === false) setFailed(true);
       } catch {
+        setFailed(true);
       } finally {
         setBusy(false);
       }
@@ -1153,6 +1177,7 @@ var client = (() => {
       import_react8.default.Fragment,
       null,
       h8("style", null, plugin_settings_default),
+      failed && h8(import_client.Toast, { text: t("saveFailed"), onDone: () => setFailed(false) }),
       h8(
         "div",
         { className: "ce-row", "data-control": "switch" },
@@ -1192,11 +1217,10 @@ var client = (() => {
             },
             portal: true,
             align: "end",
-            selectedId: environment.environment,
+            selectedId: environment.id,
             items: options,
-            anchor: h8("button", {
-              type: "button",
-              className: "ce-select",
+            anchor: h8(import_client.Button, {
+              variant: "outline",
               disabled: busy,
               "aria-label": `${t("label")} ${selected?.label ?? ""}`,
               "aria-haspopup": "menu",
@@ -1217,21 +1241,12 @@ var client = (() => {
     apply(ctx) {
       ctx.effect(() => ctx.locale.register(name, dictionaries), `${name}: dictionaries`);
       const form = ctx.configForms.get(name);
-      ctx.effect(() => connectHolidaySettings(form), `${name}: holiday preference`);
+      ctx.effect(() => connectComposerSettings(form), `${name}: preferences`);
       ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
         name: "plugins.bundle.config",
         key: name,
         locale: name,
-        inject: () => ({
-          form,
-          environment: {
-            effects,
-            read: readComposerEffect,
-            write: writeComposerEffect,
-            subscribe: subscribeComposerEffect,
-            isHolidayShowing
-          }
-        })
+        inject: () => ({ holidayForm: form })
       }, PluginSettings));
       ctx.slots.inject("conversation.input.overlay", () => ctx.slots.register({
         name: "conversation.input.overlay",

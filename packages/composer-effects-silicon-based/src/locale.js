@@ -7,6 +7,7 @@ function optionLabels(language) {
 export const dictionaries = {
   en: {
     title: 'Atmosphere',
+    saveFailed: 'Could not save the holiday setting. Please try again.',
     holiday: 'Holiday atmosphere',
     holidayHint: 'A surprise holiday atmosphere.',
     description: 'Choose a background effect for the composer.',
@@ -17,6 +18,7 @@ export const dictionaries = {
   },
   zh: {
     title: '氛围',
+    saveFailed: '节日氛围设置保存失败，请重试。',
     holiday: '节日氛围',
     holidayHint: '节日出现的彩蛋氛围。',
     description: '选择输入框周围的效果。',
