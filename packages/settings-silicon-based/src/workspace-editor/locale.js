@@ -1,6 +1,10 @@
 export const dictionaries = {
   zh: {
-    title: '编辑工作区',
+    menu: '编辑工作区外观…',
+    title: '编辑工作区外观',
+    close: '关闭',
+    cancel: '取消',
+    save: '保存',
     icon: '工作区图标',
     color: '工作区颜色',
     systemIcon: '系统默认图标',
@@ -25,7 +29,11 @@ export const dictionaries = {
     'icon.personalization': '个性化',
   },
   en: {
-    title: 'Edit workspace',
+    menu: 'Edit workspace appearance…',
+    title: 'Edit workspace appearance',
+    close: 'Close',
+    cancel: 'Cancel',
+    save: 'Save',
     icon: 'Workspace icon',
     color: 'Workspace color',
     systemIcon: 'System folder',

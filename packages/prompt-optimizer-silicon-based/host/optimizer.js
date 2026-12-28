@@ -86,8 +86,8 @@ export function estimateTokens(text) {
   return Math.ceil(cjk * 1.2 + other / 3.5)
 }
 
-export function optimizerControls(controls, info, text, context) {
-  const input = estimateTokens(`${SYSTEM_PROMPT}\n${draftMessage(text, context)}`)
+export function optimizerControls(controls, info, text, message = draftMessage(text)) {
+  const input = estimateTokens(`${SYSTEM_PROMPT}\n${message}`)
   const contextWindow = info?.context?.contextWindow
   const defaultMaxTokens = info?.defaultMaxTokens
   let maxTokens = Math.max(MIN_OUTPUT_TOKENS, Math.ceil(estimateTokens(text) * OUTPUT_TOKEN_FACTOR) + OUTPUT_TOKEN_SLACK)
@@ -165,17 +165,19 @@ export function createOptimizer(ctx, lifetimeSignal) {
     const signal = lifetimeSignal || reqSignal
       ? AbortSignal.any([reqSignal, lifetimeSignal].filter(Boolean))
       : undefined
-    const { text, provider, model, context } = readRequest(body)
     if (signal?.aborted) throw new OptimizeError('aborted')
+    const { text, provider, model, context } = readRequest(body)
+    const message = draftMessage(text, context)
     let prepared
     try {
       prepared = await ctx.llm.prepareCall({ provider, model }, signal, (controls, info) =>
-        optimizerControls(controls, info, text, context))
+        optimizerControls(controls, info, text, message))
     } catch (error) {
       if (signal?.aborted) throw new OptimizeError('aborted')
       if (error instanceof OptimizeError) throw error
       throw providerError(error)
     }
+    if (signal?.aborted) throw new OptimizeError('aborted')
     const parts = []
     let deltas = ''
     let finish
@@ -184,9 +186,10 @@ export function createOptimizer(ctx, lifetimeSignal) {
       for await (const chunk of prepared.stream({
         ...prepared.config,
         system: SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: [{ type: 'text', text: draftMessage(text, context) }] }],
+        messages: [{ role: 'user', content: [{ type: 'text', text: message }] }],
         signal,
       })) {
+        if (signal?.aborted) throw new OptimizeError('aborted')
         if (chunk.type === 'text-delta') deltas += chunk.text
         else if (chunk.type === 'block-end') {
           if (chunk.block?.type === 'text') parts.push(chunk.block.text)

@@ -1,51 +1,9 @@
 import React from 'react'
-import { IconChevronDownOutlineRegular, Menu, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { createModelDirectory } from '../../../shared/model-catalog.js'
-import { ModelPicker } from '../../../shared/model-picker/ModelPicker.js'
+import { Button, IconChevronDownOutlineRegular, Menu, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { ModelPreference } from '../../../shared/model-preference.js'
 import styles from './plugin-settings.css'
 
 const h = React.createElement
-const PICKER_KEYS = [
-  'title', 'search', 'saving', 'empty', 'noResults', 'reasoning', 'loading',
-  'retry', 'providerFailure', 'failed', 'inUse', 'select', 'providerAccount',
-  'providerDefault', 'all', 'resize', 'back', 'paneUnavailable',
-]
-
-function pickerTranslator(t) {
-  return key => t(`settings.picker.${PICKER_KEYS.includes(key) ? key : 'title'}`)
-}
-
-function ModelField({ value, onChange, catalog, t, useDocumentPortal, useDocumentViewport, useMobile, useMediaQuery }) {
-  const valueRef = React.useRef(value)
-  valueRef.current = value
-  const onChangeRef = React.useRef(onChange)
-  onChangeRef.current = onChange
-  const directoryRef = React.useRef(null)
-  if (directoryRef.current === null) {
-    directoryRef.current = createModelDirectory(catalog, {
-      readValue: () => valueRef.current,
-      onChange: next => onChangeRef.current(next),
-      errorText: () => t('settings.modelLoadFailed'),
-    })
-  }
-  const directory = directoryRef.current
-  React.useEffect(() => { void catalog.load() }, [catalog])
-  const translate = React.useMemo(() => pickerTranslator(t), [t])
-  return h(ModelPicker, {
-    directory,
-    load: directory.load,
-    select: selection => selection === null ? directory.clear() : directory.select(selection),
-    unsetLabel: t('settings.modelFollow'),
-    variant: 'setting',
-    labelText: t('settings.model'),
-    locked: false,
-    t: translate,
-    useDocumentPortal,
-    useDocumentViewport,
-    useMobile,
-    useMediaQuery,
-  })
-}
 
 function Choice({ value, options, onChange, label, disabled }) {
   const [open, setOpen] = React.useState(false)
@@ -59,15 +17,15 @@ function Choice({ value, options, onChange, label, disabled }) {
       align: 'end',
       selectedId: value,
       items: options,
-      anchor: h('button', {
-        type: 'button', className: 'gs-select', disabled,
+      anchor: h(Button, {
+        variant: 'outline', disabled,
         'aria-label': `${label} ${selected?.label ?? ''}`, 'aria-haspopup': 'menu', 'aria-expanded': open,
         onClick: () => setOpen(current => !current),
       }, selected?.label ?? '—', h(IconChevronDownOutlineRegular, { size: 14 })),
     }))
 }
 
-export function PluginSettings({ form, preferences, setPreference, catalog, t, useDocumentPortal, useDocumentViewport, useMobile, useMediaQuery }) {
+export function PluginSettings({ form, preferences, setPreference, catalog, t, useDocumentPortal, useDocumentViewport, useMobile }) {
   const formSubscribe = React.useCallback(listener => form.subscribe(listener), [form])
   const formSnapshot = React.useCallback(() => form.getSnapshot(), [form])
   const host = React.useSyncExternalStore(formSubscribe, formSnapshot)
@@ -102,8 +60,10 @@ export function PluginSettings({ form, preferences, setPreference, catalog, t, u
         h('span', { className: 'gs-label' }, t('settings.model')),
         h('p', { className: 'gs-hint' }, t('settings.modelHint'))),
       h('div', { className: 'gs-model' },
-        h(ModelField, {
-          value: settings.model, onChange: next => setPreference('model', next), catalog, t,
-          useDocumentPortal, useDocumentViewport, useMobile, useMediaQuery,
+        h(ModelPreference, {
+          value: settings.model, onChange: next => setPreference('model', next), catalog,
+          useDocumentPortal, useDocumentViewport, useMobile,
+          unsetLabel: t('settings.modelFollow'), labelText: t('settings.model'),
+          loadError: t('settings.modelLoadFailed'), t: key => t(`settings.picker.${key}`),
         }))))
 }

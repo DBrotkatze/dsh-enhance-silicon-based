@@ -1,9 +1,10 @@
 import React from 'react'
+import { createHostConfig } from '../../../shared/host-config.js'
 import { createModelCatalog } from '../../../shared/model-catalog.js'
 import { dictionaries } from './locale.js'
 import { PluginSettings } from './plugin-settings.js'
 import { PromptOptimizerButton } from './PromptOptimizerButton.js'
-import { optimizerPreferences } from './preferences.js'
+import { createPreferences, DEFAULT_PREFERENCES } from './preferences.js'
 import { readConversationContext } from './context.js'
 
 const name = 'prompt-optimizer-silicon-based'
@@ -18,13 +19,19 @@ export default {
   inject: ['slots', 'locale', 'modelDirectories', 'sessions', 'conversation'],
   apply(ctx) {
     ctx.effect(() => ctx.locale.register(name, dictionaries))
-    const modelCatalog = createModelCatalog(() => ctx.get('remote:models'))
+    const preferences = createPreferences(undefined, { onSync: () => host.sync() })
+    const host = createHostConfig({
+      id: name, defaults: DEFAULT_PREFERENCES,
+      collect: preferences.getSnapshot, apply: preferences.applyHost,
+    })
+    ctx.effect(() => () => host.dispose())
+    const modelCatalog = createModelCatalog(ctx.modelDirectories)
     ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
       name: 'plugins.bundle.settings',
       id: name,
       order: 10,
       locale: name,
-      inject: () => ({ preferences: optimizerPreferences, catalog: modelCatalog }),
+      inject: () => ({ preferences, catalog: modelCatalog }),
     }, props => props.subject?.kind === 'bundle' && props.subject.pkg?.name === name
       ? h(PluginSettings, props)
       : null))
@@ -34,15 +41,18 @@ export default {
         const directory = ctx.modelDirectories.directoryFor(sessionId)
         const input = ctx.conversation.input.for(ctx.sessions.scope(sessionId))
         return {
+          readPreferences: preferences.getSnapshot,
+          canEdit: () => input.canInsertReferences(),
           modelDirectory: {
             getSnapshot: () => directory.store.getSnapshot(),
             load: () => directory.load(),
           },
-          // rc.4 keeps atomic quotes outside InputState. The semantic snapshot
-          // is available on its input shell, but optional on the public facade.
-          readInput: (state = input.state.getSnapshot()) => ({
-            ...state, quotes: state.quotes ?? input.draftSnapshot?.quotes,
-          }),
+          // InputState omits atomic quotes. Check the shell's semantic snapshot
+          // without copying every state update for a plain draft.
+          readInput: (state = input.state.getSnapshot()) => {
+            const quotes = input.draftSnapshot?.quotes
+            return quotes?.length ? { ...state, quotes } : state
+          },
           readContext: options => readConversationContext(ctx, sessionId, options),
           notify: (level, text) => input.notify(level, text),
         }

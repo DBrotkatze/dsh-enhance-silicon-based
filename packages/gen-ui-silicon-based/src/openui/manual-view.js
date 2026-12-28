@@ -11,7 +11,9 @@ import {
 import { openUiSourceViewStore, openUiSourceViewTargets, subscribeOpenUiSourceView } from './fence.js'
 
 const h = React.createElement
-const EMPTY_ENTRIES = Object.freeze([])
+const noop = () => {}
+const skipSubscription = () => noop
+const emptySource = { read: () => null, subscribe: skipSubscription }
 
 const LAYOUT_ICON = h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor',
   strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
@@ -23,38 +25,51 @@ function useLayoutEntry(sessionId, turn, hash) {
   return React.useSyncExternalStore(layoutStore.subscribe, () => layoutStore.read(key, hash), () => layoutStore.read(key, hash))
 }
 
+// DSH materializes the full event window on first access to entries. Keep only
+// this durable reply and stop observing the window as soon as it arrives.
+function messageSource(events, messageId) {
+  if (!events) return emptySource
+  let message = null
+  const read = () => message ??= findAssistantMessage(events.getSnapshot().entries, messageId)
+  function subscribe(notify) {
+    if (read()) return noop
+    const unsubscribe = events.subscribe(() => {
+      if (!read()) return
+      unsubscribe()
+      notify()
+    })
+    return unsubscribe
+  }
+  return { read, subscribe }
+}
+
 export function LayoutAction({ sessionId, messageId, t, eventSource, useEnabled, startLayout, notify }) {
-  const enabled = useEnabled()
-  const read = React.useCallback(() => eventSource?.getSnapshot?.()?.entries ?? EMPTY_ENTRIES, [eventSource])
-  const [entries, setEntries] = React.useState(read)
-  const message = React.useMemo(() => findAssistantMessage(entries, messageId), [entries, messageId])
+  const events = useEnabled() ? eventSource : null
+  const source = React.useMemo(() => messageSource(events, messageId), [events, messageId])
+  const message = React.useSyncExternalStore(source.subscribe, source.read, source.read)
   const openUiBlocks = React.useMemo(() => renderedOpenUiBlocks(message?.text), [message?.text])
-  // The reply text of a durable message never changes, so the row only listens
-  // to the event window until the message it addresses has loaded.
-  React.useEffect(() => {
-    if (message || !eventSource) return undefined
-    return eventSource.subscribe(() => setEntries(read()))
-  }, [eventSource, message, read])
-  if (!enabled || !message || !message.text) return null
-  return h(LayoutActionControl, { sessionId, messageId, message, t, startLayout, notify, openUiBlocks })
+  if (!message?.text) return null
+  return h(LayoutActionControl, { key: messageId, sessionId, messageId, message, t, startLayout, notify, openUiBlocks })
 }
 
 function LayoutActionControl({ sessionId, messageId, message, t, startLayout, notify, openUiBlocks }) {
   const hash = React.useMemo(() => hashText(message.text), [message.text])
   const entry = useLayoutEntry(sessionId, message.turn, hash)
+  const alreadyOpenUi = openUiBlocks.length > 0
   // For a reply that already renders OpenUI, this button toggles source view for
   // that reply's own OpenUI blocks (matched by turn + code multiset), never
   // blocks with identical code belonging to other replies.
   const readSourceView = () => {
+    if (!alreadyOpenUi) return false
     const targets = openUiSourceViewTargets(sessionId, message.turn, openUiBlocks, messageId)
     return targets.instanceKeys.length > 0
       ? targets.instanceKeys.some((key) => openUiSourceViewStore.get(key))
       : openUiSourceViewStore.get(targets.replyKey)
   }
-  const sourceView = React.useSyncExternalStore(subscribeOpenUiSourceView, readSourceView, () => false)
-  const alreadyOpenUi = openUiBlocks.length > 0
+  const sourceView = React.useSyncExternalStore(
+    alreadyOpenUi ? subscribeOpenUiSourceView : skipSubscription, readSourceView, () => false,
+  )
   const abortRef = React.useRef(null)
-  const buttonRef = React.useRef(null)
   React.useEffect(() => () => {
     abortRef.current?.abort()
     abortRef.current = null
@@ -90,7 +105,6 @@ function LayoutActionControl({ sessionId, messageId, message, t, startLayout, no
   return h(React.Fragment, null,
     h(Tooltip, { label, side: 'bottom' },
       h('button', {
-        ref: buttonRef,
         type: 'button',
         className: 'sbm-action',
         'data-layout-action': '',
@@ -104,7 +118,7 @@ function LayoutActionControl({ sessionId, messageId, message, t, startLayout, no
 
 export function LayoutPanel({ sessionId, turn, t, useTheme, fillDraft, openUrl, notify }) {
   // The tail owner hands over the timeline turn object; the store is keyed by its number.
-  const turnNumber = typeof turn === 'object' && turn !== null ? turn.turn : turn
+  const turnNumber = turn.turn
   const entry = useLayoutEntry(sessionId, turnNumber)
   if (!entry || entry.phase !== 'done' || !entry.open) return null
   return h(OpenUiLayoutView, { sessionId, turn: turnNumber, text: entry.text, t, useTheme, fillDraft, openUrl, notify })

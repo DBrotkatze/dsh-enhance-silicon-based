@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { DSH_VERSION } from '../../shared/agent-lifecycle.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const failures = []
@@ -97,6 +98,7 @@ const expected = [
 ]
 
 const rootManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'))
 check('仓库根是私有 workspace，不再是 bundle',
   rootManifest.private === true && rootManifest.workspaces?.includes('packages/*') && rootManifest.dsh === undefined)
 check('仓库根没有遗留单包入口', !fs.existsSync(path.join(ROOT, 'client.js')) && !fs.existsSync(path.join(ROOT, 'cordis.patch.yml')))
@@ -122,6 +124,8 @@ for (const pkg of expected) {
   console.log(`\n## ${pkg.name}`)
   check('package name 统一', manifest.name === pkg.name, manifest.name)
   check('版本为 1.14.0', manifest.version === '1.14.0', manifest.version)
+  check(`DSH 基线为 ${DSH_VERSION}`, manifest.engines?.dsh === `^${DSH_VERSION}`, manifest.engines?.dsh)
+  check('锁文件中的 DSH 基线与插件一致', lock.packages[`packages/${pkg.dir}`]?.engines?.dsh === manifest.engines?.dsh)
   check('每个包都可以独立作为 bundle',
     manifest.dsh?.bundle?.patch === './cordis.patch.yml' && manifest.dsh?.client?.platform === 'web')
   check('根导出指向 Host、Client、locale 和 icon',
@@ -132,7 +136,11 @@ for (const pkg of expected) {
   const subagents = pkg.dir === 'subagents-silicon-based'
   const notifications = pkg.dir === 'notifications-silicon-based'
   const settingsForm = settings || rewind || subagents || notifications
+  const picker = pkg.dir === 'model-picker-silicon-based'
+  const deletion = pkg.dir === 'delete-session-silicon-based'
   const conversationless = settings || subagents || notifications
+  const usesModels = settings || subagents || picker || ['gen-ui', 'prompt-optimizer', 'composer-predict']
+    .some(prefix => pkg.dir === `${prefix}-silicon-based`)
   const shellPanel = settings || subagents
   check('每个包只带自己需要的 client 依赖',
     manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-locale')
@@ -140,8 +148,9 @@ for (const pkg of expected) {
     && shellPanel === manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-layout')
     && shellPanel === manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-sidebar')
     && !conversationless === manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-conversation')
+    && settings === manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-context-menu')
     && (pkg.dir === 'gen-ui-silicon-based' || rewind) === manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-chat')
-    && (pkg.dir === 'model-picker-silicon-based') === manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-model-selection'))
+    && usesModels === manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-model-selection'))
 
   const pkgIcon = fs.readFileSync(path.join(pkgRoot, 'icon.svg'))
   const iconPath = path.resolve(pkgRoot, manifest.exports?.['./icon'] ?? '')
@@ -170,6 +179,7 @@ for (const pkg of expected) {
   const client = fs.readFileSync(path.join(pkgRoot, 'client.js'), 'utf8')
   const id = /window\.__ModuleLoader__\.load\(\{\s*id:\s*'([^']+)'/.exec(client)?.[1]
   check('client 注册 id 等于包名', id === pkg.name, id)
+  check('只有输入框模型选择器打包思考强度滑杆', client.includes('lmp-effort-input') === picker)
   check('client 不再嵌套挂载其他功能', !client.includes('ctx.plugin('))
   check('client 不包含其他功能的代码',
     pkg.forbidden.every((token) => !client.includes(token)),

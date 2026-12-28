@@ -210,9 +210,12 @@ export function chartAccessibleName(model) {
   return fields ? `${base}: ${fields}` : base
 }
 
-function formatChartNumber(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return ''
-  return value.toLocaleString('en-US', { maximumFractionDigits: 2 })
+// Tables can contain thousands of values. Construct the formatter once, on demand.
+let tableNumberFormat
+export function formatTableNumber(value) {
+  if (!Number.isFinite(value)) return ''
+  tableNumberFormat ??= new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+  return tableNumberFormat.format(value)
 }
 
 export function buildChartTable(model) {
@@ -230,7 +233,7 @@ export function buildChartTable(model) {
   const cell = (key, raw, isX) => {
     if (raw === undefined || raw === null) return ''
     if (isX) {
-      if (typeof raw === 'number') return formatChartNumber(raw)
+      if (typeof raw === 'number') return formatTableNumber(raw)
       return typeof raw === 'string' ? raw : ''
     }
     const numeric = numericValue(raw)
@@ -239,7 +242,7 @@ export function buildChartTable(model) {
       if (!(total > 0)) return '0%'
       return `${((numeric / total) * 100).toFixed(1)}%`
     }
-    return formatChartNumber(numeric)
+    return formatTableNumber(numeric)
   }
   const rows = model.rows.map((row) => [
     cell(model.x, readField(row, model.x), true),
@@ -374,14 +377,8 @@ export function mountOpenUiChart(container, model, options = {}) {
     theme: dark ? 'classicDark' : 'classic',
   }
   if (renderer !== undefined) chartOptions.renderer = renderer
-  const chart = new runtime.Chart(chartOptions)
   const spec = buildG2Spec(model, { dark, palette: options.palette })
-  let target = chart
-  if (typeof chart.options === 'function') {
-    const next = chart.options(spec)
-    if (next && typeof next.render === 'function') target = next
-  }
-  const renderResult = typeof target.render === 'function' ? target.render() : undefined
+  const chart = new runtime.Chart(chartOptions)
   // G2 的 Tooltip 组件还有一个 60ms 的 showDelay 节流（默认值只存在于
   // @antv/component 内部，G2 没有把它暴露成交互选项）。不关掉它，
   // 即使把 pointermove 的 wait 调小，位置仍只能每秒更新约 16 次。
@@ -407,26 +404,28 @@ export function mountOpenUiChart(container, model, options = {}) {
       this.element.style.top = `${(attributes.y ?? 0) + (containerOffset.y ?? 0) + (offset[1] ?? 0)}px`
     }
   }
-  container.addEventListener?.('pointermove', tuneTooltip, { passive: true })
-  container.addEventListener?.('pointerenter', tuneTooltip, { passive: true })
   let destroyed = false
-  return {
-    chart,
-    spec,
-    renderer,
-    chartOptions,
-    ready: Promise.resolve(renderResult),
-    destroy() {
-      if (destroyed) return
-      destroyed = true
-      container.removeEventListener?.('pointermove', tuneTooltip)
-      container.removeEventListener?.('pointerenter', tuneTooltip)
-      try {
-        if (typeof chart.destroy === 'function') chart.destroy()
-      } catch {
-        // Chart teardown must never break the surrounding reply.
-      }
-    },
+  function destroy() {
+    if (destroyed) return
+    destroyed = true
+    container.removeEventListener?.('pointermove', tuneTooltip)
+    container.removeEventListener?.('pointerenter', tuneTooltip)
+    try {
+      chart.destroy()
+    } catch {
+      // Chart teardown must never break the surrounding reply.
+    }
+  }
+  try {
+    chart.options(spec)
+    const ready = Promise.resolve(chart.render())
+    container.addEventListener?.('pointermove', tuneTooltip, { passive: true })
+    container.addEventListener?.('pointerenter', tuneTooltip, { passive: true })
+    return { chart, spec, renderer, chartOptions, ready, destroy }
+  } catch (error) {
+    // A synchronous setup error happens before the caller owns a handle.
+    destroy()
+    throw error
   }
 }
 
@@ -434,8 +433,8 @@ export async function createOpenUiChart(container, model, options = {}) {
   const runtime = options.runtime ?? await loadOpenUiChartRuntime()
   if (options.isCancelled?.()) return null
   const handle = mountOpenUiChart(container, model, { ...options, runtime })
-  options.onMount?.(handle)
   try {
+    options.onMount?.(handle)
     await handle.ready
   } catch (error) {
     handle.destroy()
@@ -450,26 +449,6 @@ export async function createOpenUiChart(container, model, options = {}) {
 
 const OpenUiThemeContext = React.createContext(null)
 
-let themeSource = null
-
-function configureOpenUiTheme(source) {
-  if (source == null) {
-    themeSource = null
-    return
-  }
-  if (typeof source === 'function') {
-    themeSource = { read: source, subscribe: null }
-    return
-  }
-  if (typeof source === 'object') {
-    const read = typeof source.get === 'function' ? source.get : source.read
-    themeSource = {
-      read: typeof read === 'function' ? read : null,
-      subscribe: typeof source.subscribe === 'function' ? source.subscribe : null,
-    }
-  }
-}
-
 export function OpenUiThemeProvider({ useTheme, children }) {
   const value = typeof useTheme === 'function'
     ? useTheme((theme) => theme?.active?.colorScheme)
@@ -479,14 +458,6 @@ export function OpenUiThemeProvider({ useTheme, children }) {
 }
 
 function readOpenUiColorScheme() {
-  if (themeSource?.read) {
-    try {
-      const value = themeSource.read()
-      if (value === 'dark' || value === 'light') return value
-    } catch {
-      // Fall through to the host CSS and media-query hints.
-    }
-  }
   if (typeof document !== 'undefined') {
     const root = document.documentElement
     if (root && typeof getComputedStyle === 'function') {
@@ -512,25 +483,11 @@ function readOpenUiColorScheme() {
 }
 
 function subscribeColorScheme(listener) {
-  if (themeSource?.subscribe) {
-    try {
-      const unsubscribe = themeSource.subscribe(listener)
-      if (typeof unsubscribe === 'function') return unsubscribe
-    } catch {
-      // Fall back to media query subscription.
-    }
-  }
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     try {
       const media = window.matchMedia('(prefers-color-scheme: dark)')
-      if (typeof media.addEventListener === 'function') {
-        media.addEventListener('change', listener)
-        return () => media.removeEventListener('change', listener)
-      }
-      if (typeof media.addListener === 'function') {
-        media.addListener(listener)
-        return () => media.removeListener(listener)
-      }
+      media.addEventListener('change', listener)
+      return () => media.removeEventListener('change', listener)
     } catch {
       return () => {}
     }
@@ -540,7 +497,7 @@ function subscribeColorScheme(listener) {
 
 export function useOpenUiColorScheme() {
   const provided = React.useContext(OpenUiThemeContext)
-  const [detected, setDetected] = React.useState(() => readOpenUiColorScheme())
+  const [detected, setDetected] = React.useState(() => provided ?? readOpenUiColorScheme())
   React.useEffect(() => {
     if (provided) return undefined
     setDetected(readOpenUiColorScheme())

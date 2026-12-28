@@ -1,7 +1,7 @@
 {
   "name": "model-picker-silicon-based",
   "version": "1.14.0",
-  "description": "[硅基]模型选择器，快速查找和切换不同供应商的模型。",
+  "description": "[硅基]模型选择器，在输入框分栏搜索和切换模型，调整思考强度。",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -46,9 +46,9 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-api-remotes",
         "@deepseek-ai/dsh-client-ui-model-selection",
-        "@deepseek-ai/dsh-client-ui-plugin-manager",
-        "@deepseek-ai/dsh-api-remotes"
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
       ]
     }
   }

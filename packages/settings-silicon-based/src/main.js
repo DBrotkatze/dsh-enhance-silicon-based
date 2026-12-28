@@ -8,8 +8,7 @@ import { createPanelRegistry } from './registry.js'
 import { installAppearance } from './appearance.js'
 import { createModelCatalog } from '../../../shared/model-catalog.js'
 import { menuPreferences, setSiliconMenu } from './preferences.js'
-import './host-preferences.js'
-import { installAutoReview } from './auto-review.js'
+import { connectSettingsHost } from './host-preferences.js'
 
 const name = 'settings-silicon-based'
 const h = React.createElement
@@ -46,13 +45,12 @@ function SettingsMain({ tabs, sections, modelCatalog, ...props }) {
 
 export default {
   name,
-  inject: ['slots', 'locale'],
+  inject: ['slots', 'locale', 'modelDirectories'],
   apply(ctx) {
+    ctx.effect(connectSettingsHost, `${name}: preferences`)
     ctx.effect(() => ctx.locale.register(name, settingsDictionaries), `${name}: dictionaries`)
     const t = ctx.locale.bind(name)
-    // Workspace editing takes over the shipped Edit workspace dialog when the
-    // optional workspace services are present.
-    ctx.inject(['slots', 'locale', 'workspaces'], child => {
+    ctx.inject(['slots', 'locale', 'workspaces', 'contextMenus', 'remoteAccess'], child => {
       installWorkspaceEditor(child, { name, t })
     })
     ctx.inject(['theme'], child => child.effect(() => installAppearance(child, t)))
@@ -63,10 +61,7 @@ export default {
       store: menuPreferences,
       rows: [{ field: 'menu', label: () => t('menuLabel'), hint: () => t('menuHint'), onChange: setSiliconMenu }],
     }))
-    installAutoReview(ctx, sections, t)
-    // Optional at the call site so older config hosts still load without a
-    // model catalogue. ctx.get bypasses the provider's property access guard.
-    const modelCatalog = createModelCatalog(() => ctx.get('remote:models'))
+    const modelCatalog = createModelCatalog(ctx.modelDirectories)
     ctx.provide('siliconSettings', {
       registerTab: tabs.register,
       registerGeneralSection: sections.register,

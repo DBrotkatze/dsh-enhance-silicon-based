@@ -56,19 +56,14 @@ const zh = {
   'picker.saving': '保存中…',
   'picker.empty': '没有可用模型',
   'picker.noResults': '没有匹配的模型',
-  'picker.reasoning': '推理强度',
   'picker.loading': '加载模型…',
   'picker.retry': '重试',
   'picker.providerFailure': '部分模型加载失败',
   'picker.failed': '模型加载失败',
-  'picker.inUse': '当前使用',
   'picker.select': '选择模型',
   'picker.providerAccount': 'DeepSeek 账号',
-  'picker.providerDefault': '默认',
   'picker.all': '全部',
   'picker.resize': '调整宽度',
-  'picker.back': '返回',
-  'picker.paneUnavailable': '此设置暂不可用',
 };
 const en = {
   'prediction.pressTabToAccept': 'Press Tab to accept',
@@ -87,19 +82,14 @@ const en = {
   'picker.saving': 'Saving…',
   'picker.empty': 'No models available',
   'picker.noResults': 'No matching models',
-  'picker.reasoning': 'Reasoning effort',
   'picker.loading': 'Loading models…',
   'picker.retry': 'Retry',
   'picker.providerFailure': 'Some models failed to load',
   'picker.failed': 'Could not load models',
-  'picker.inUse': 'In use',
   'picker.select': 'Choose model',
   'picker.providerAccount': 'DeepSeek account',
-  'picker.providerDefault': 'Default',
   'picker.all': 'All',
   'picker.resize': 'Resize',
-  'picker.back': 'Back',
-  'picker.paneUnavailable': 'This setting is unavailable',
 };
 
 function readFlag(key) {
@@ -122,6 +112,7 @@ async function requestPrediction(payload, signal) {
     headers: { 'content-type': 'application/json', [TOKEN_HEADER]: token },
     body: JSON.stringify(payload),
     signal,
+    priority: 'low',
     credentials: 'same-origin',
   });
   if (!response.ok) {
@@ -263,12 +254,15 @@ function createPreferences(discardPredictions) {
       return true;
     },
     persist: () => host?.sync() ?? Promise.resolve(),
-    dispose: () => window.removeEventListener?.('storage', onStorage),
+    dispose() {
+      window.removeEventListener?.('storage', onStorage);
+      host.dispose();
+    },
   };
 }
 
 const IDLE = Object.freeze({
-  sessionId: null, status: 'idle', text: '', error: null, raw: null,
+  sessionId: null, status: 'idle', text: '', error: null,
 });
 
 /**
@@ -314,11 +308,11 @@ function createPredictionStore() {
       publish();
     },
 
-    settle(sessionId, controller, suggestion, raw, version = null) {
+    settle(sessionId, controller, suggestion, version) {
       if (!isCurrent(sessionId, controller) || controller.signal.aborted) return;
       pending.delete(sessionId);
       if (suggestion !== '') {
-        ready.set(sessionId, { ...IDLE, sessionId, status: 'ready', text: suggestion, raw: raw ?? null, v: version });
+        ready.set(sessionId, { ...IDLE, sessionId, status: 'ready', text: suggestion, v: version });
         if (ready.size > MAX_CACHED_SESSIONS) ready.delete(ready.keys().next().value);
       }
       publish();
@@ -521,13 +515,11 @@ function PredictionDock(props) {
   const getSnapshot = React.useCallback(() => prediction.get(sessionId), [prediction, sessionId]);
   const state = React.useSyncExternalStore(prediction.subscribe, getSnapshot);
 
-  const running = session !== undefined && session !== null && session.running === true;
-  const draft = input !== undefined && input !== null && typeof input.draft === 'string' ? input.draft : '';
-  const attachmentCount = Number(input?.attachmentIds?.length ?? 0);
-  const draftEmpty = draft === '' && attachmentCount === 0;
-  const submitting = ['adjudicating', 'submitting', 'sending'].includes(input?.phase);
-  const version = typeof getSessionVersion === 'function' ? getSessionVersion(sessionId) ?? null : null;
-  const cacheFresh = (state.v ?? null) === version;
+  const running = session.running;
+  const { draft } = input;
+  const draftEmpty = draft === '' && !input.attachmentIds?.length;
+  const submitting = input.queue?.length > 0 || ['adjudicating', 'submitting', 'sending'].includes(input.phase);
+  const cacheFresh = state.status !== 'ready' || state.v === getSessionVersion(sessionId);
 
   const previous = React.useRef({ sessionId, running });
   const timer = React.useRef(null);
@@ -603,7 +595,7 @@ function PredictionDock(props) {
       }
 
       const controller = new AbortController();
-      const versionAtStart = typeof getSessionVersion === 'function' ? getSessionVersion(sessionId) ?? null : null;
+      const versionAtStart = getSessionVersion(sessionId);
       prediction.start(sessionId, controller);
       const deadline = setTimeout(() => {
         if (!prediction.isCurrent(sessionId, controller)) return;
@@ -616,14 +608,14 @@ function PredictionDock(props) {
         .then(() => {
           if (controller.signal.aborted) return null;
           const { model, messages } = preferences.getSnapshot();
-          return predict({ sessionId, generationTrigger: 'catch_up', model: model ?? undefined, messages }, controller.signal);
+          return predict({ sessionId, model: model ?? undefined, messages }, controller.signal);
         })
         .then((value) => {
           if (controller.signal.aborted || !prediction.isCurrent(sessionId, controller)) return;
           const suggestion = value !== null && value !== undefined && typeof value.suggestion === 'string'
             ? value.suggestion.trim()
             : '';
-          prediction.settle(sessionId, controller, suggestion, value, versionAtStart);
+          prediction.settle(sessionId, controller, suggestion, versionAtStart);
         }, (error) => {
           if (controller.signal.aborted || !prediction.isCurrent(sessionId, controller)) return;
           const message = error instanceof Error ? error.message : String(error);
@@ -652,6 +644,10 @@ function PredictionDock(props) {
 
   // Keep a ready suggestion while edits temporarily hide its overlay.
   React.useEffect(() => {
+    if (!enabled) {
+      composing.current = null;
+      return;
+    }
     const hint = active ? t('prediction.pressTabToAccept') : '';
     let frame = null;
     let observed = null;
@@ -706,6 +702,7 @@ function PredictionDock(props) {
       if (card !== null && (card.contains(event.target) || card.closest('form') === event.target)) dismiss();
     };
     const onKeyDown = (event) => {
+      if (event.key !== 'Enter' && event.key !== 'Tab') return;
       if (!inEditor(document.activeElement) || !inEditor(event.target) || event.defaultPrevented
         || findEditor() === composing.current || event.isComposing || event.keyCode === 229) return;
       const modified = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
@@ -715,7 +712,8 @@ function PredictionDock(props) {
         return;
       }
       if (!active || !overlay.isShown() || !editorBlank(findEditor())) return;
-      if (event.key !== 'Tab' || modified) return;
+      if (modified) return;
+      if (state.v !== getSessionVersion(sessionId)) return dismiss();
       if (inputActions?.insertText?.(state.text, inputActions.captureInsertion?.())) {
         event.preventDefault();
         event.stopPropagation();
@@ -739,7 +737,7 @@ function PredictionDock(props) {
       window.removeEventListener('submit', onSubmit, true);
       window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [active, draftEmpty, state.text, inputActions, t, overlay, halt, dismiss, findCard, findEditor, findSeat, inEditor]);
+  }, [enabled, active, draftEmpty, state.text, state.v, sessionId, getSessionVersion, inputActions, t, overlay, halt, dismiss, findCard, findEditor, findSeat, inEditor]);
 
   let announcement = null;
   if (debugEnabled()) {
@@ -773,15 +771,14 @@ function PredictionDock(props) {
   return h('span', { ref: anchor, style: { display: 'contents' } }, announcement);
 }
 
-const inject = ['slots', 'locale'];
+const inject = ['slots', 'locale', 'sessions', 'modelDirectories'];
 
 function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'composer-predict: dictionaries');
 
   const prediction = createPredictionStore();
   const preferences = createPreferences(() => prediction.discard());
-  const modelCatalog = createModelCatalog(() => ctx.get('remote:models'));
-  const predict = (payload, signal) => requestPrediction(payload, signal);
+  const modelCatalog = createModelCatalog(ctx.modelDirectories);
   // Version stamp of a Session row in the Host session list (activity time +
   // blankness). Null when the catalog row is not present yet.
   const getSessionVersion = (id) => {
@@ -797,7 +794,7 @@ function apply(ctx) {
     id: NS,
     order: 12,
     locale: NS,
-    inject: () => ({ predict, prediction, preferences, getSessionVersion }),
+    inject: () => ({ predict: requestPrediction, prediction, preferences, getSessionVersion }),
   }, PredictionDock));
 
   // The bundle's own Plugins page settings section. DSH renders this slot on

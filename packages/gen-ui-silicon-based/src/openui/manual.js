@@ -158,7 +158,7 @@ export function inspectLayoutResult(original, output) {
  */
 export function renderedOpenUiBlocks(text) {
   const blocks = []
-  if (typeof text !== 'string') return blocks
+  if (typeof text !== 'string' || !/openui/i.test(text)) return blocks
   for (const block of fencedBlocks(text)) {
     if (block.lang === 'openui' && inspectOpenUi(block.code).status === 'ok') blocks.push(block.code)
   }

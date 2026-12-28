@@ -18,7 +18,8 @@ export function useEffort({
   // Without an advertised default, omitting reasoningEffort is a distinct
   // choice. It must not share the first real level's slider position.
   const reasoning = currentModel?.reasoning
-  const levels = reasoning?.efforts ?? []
+  const hideOff = current?.provider === 'deepseek-account' || current?.provider === 'deepseek-official'
+  const levels = (reasoning?.efforts ?? []).filter(level => !hideOff || level.id !== 'off' || reasoning.defaultEffort === 'off')
   const hasDefaultStop = levels.length > 0 && reasoning.defaultEffort === undefined
   const efforts = hasDefaultStop
     ? [{ id: undefined, name: t('providerDefault') }, ...levels] : levels
@@ -94,7 +95,8 @@ export function useEffort({
     setQueuedEffort(null)
     const live = directory.getSnapshot()
     if (!sameModel(live.current, current.provider, current.model) || (queued.waiting && live.status === 'error')) return
-    void submit(current.provider, current.model, queued.effort)
+    void submit({ provider: current.provider, model: current.model,
+      ...(queued.effort === undefined ? {} : { reasoningEffort: queued.effort }) })
   }, [queued, busy, effortLocked, directory, current])
 
   return {

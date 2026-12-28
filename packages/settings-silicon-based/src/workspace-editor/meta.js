@@ -1,8 +1,7 @@
 /**
  * Per-workspace appearance keyed by the stable Workspace id. localStorage is
  * the synchronous cache; the settings plugin's unified Host config bridge
- * (`config-workspace-editor.json`) is the durable authority. Name and folders
- * are written through the official Workspace service in the same dialog.
+ * (`config-workspace-editor.json`) is the durable authority.
  *
  * Shape:
  *   { version: 1, workspaces: { [workspaceId]: { icon, color } } }
@@ -41,6 +40,21 @@ export function normalizeAll(value) {
     if (normalized !== EMPTY_META) out[workspaceId] = normalized
   }
   return Object.freeze(out)
+}
+
+/** Replay only the workspace edits made in this window, including resets to default. */
+export function mergeWorkspaces(base, local, remote) {
+  const previous = normalizeAll(base)
+  const current = normalizeAll(local)
+  const merged = { ...normalizeAll(remote) }
+  for (const id of Object.keys(previous)) {
+    if (!Object.hasOwn(current, id)) delete merged[id]
+  }
+  for (const [id, entry] of Object.entries(current)) {
+    const before = previous[id]
+    if (before?.icon !== entry.icon || before?.color !== entry.color) merged[id] = entry
+  }
+  return merged
 }
 
 function mapFromDocument(value) {

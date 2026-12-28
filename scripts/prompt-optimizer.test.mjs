@@ -43,7 +43,7 @@ import {
   createPreferences, DEFAULT_PREFERENCES, LEGACY_MODEL_KEY, normalizePreferences, parsePreferences, STORAGE_KEY,
 } from '../packages/prompt-optimizer-silicon-based/src/preferences.js'
 import {
-  conversationMessages, readConversationContext, selectConversationContext,
+  readConversationContext, selectConversationContext,
 } from '../packages/prompt-optimizer-silicon-based/src/context.js'
 import { normalizeOptimizedText, hasOuterFence } from '../packages/prompt-optimizer-silicon-based/host/normalize.js'
 import * as optimizerPlugin from '../packages/prompt-optimizer-silicon-based/index.js'
@@ -52,6 +52,7 @@ import {
   CONTEXT_MAX_CHARS_MAX, CONTEXT_MAX_CHARS_MIN, CONTEXT_TURNS_MAX, CONTEXT_TURNS_MIN,
 } from '../packages/prompt-optimizer-silicon-based/src/context-limits.js'
 import { EVAL_CASES, scoreAll, scoreCase, similarity } from './prompt-optimizer-eval.mjs'
+import { withRuntime } from './runtime-fixture.mjs'
 
 const draft = (overrides = {}) => ({
   draft: '帮我写一个排序函数', draftRev: 3, phase: 'plain', attachmentIds: [], occurrences: [], ...overrides,
@@ -157,7 +158,7 @@ test('对话上下文只取最近几轮用户和助手的纯文本，并按字�
     event(6, 'assistant/message', { turn: 2, step: 1, stream: [], message: { role: 'assistant', content: [{ type: 'text', text: '第二轮回答' }] } }),
     event(7, 'user/message', { role: 'user', content: [{ type: 'text', text: '第三轮问题' }], source: { kind: 'user' } }),
   ]
-  assert.deepEqual(conversationMessages(entries), [
+  assert.deepEqual(selectConversationContext(entries, { turns: 3, maxChars: 1000 }), [
     { role: 'user', text: '第一轮问题' }, { role: 'assistant', text: '第一轮回答' },
     { role: 'user', text: '第二轮问题' }, { role: 'assistant', text: '第二轮回答' },
     { role: 'user', text: '第三轮问题' },
@@ -173,6 +174,8 @@ test('对话上下文只取最近几轮用户和助手的纯文本，并按字�
   assert.equal(readConversationContext({}, 'missing', { turns: 2, maxChars: 1000 }).length, 0)
   const ctx = { sessions: { binding: () => ({ eventSource: { getSnapshot: () => ({ entries }) } }) } }
   assert.deepEqual(readConversationContext(ctx, 's1', { turns: 1, maxChars: 1000 }), [{ role: 'user', text: '第三轮问题' }])
+  const inaccessible = { get type() { assert.fail('不应解析超出轮数上限的历史') } }
+  assert.deepEqual(selectConversationContext([inaccessible, entries.at(-1)], { turns: 1 }), [{ role: 'user', text: '第三轮问题' }])
 
   // XML tags + escaping overhead must fit inside the exact budget.
   const xmlEvent = (seq, role, text) => ({
@@ -284,6 +287,17 @@ test('模型失败只回传安全的错误码，拒绝空文本、额外字段�
   assert.throws(() => readRequest({ text: 'x'.repeat(MAX_INPUT_BYTES + 1), provider: 'p', model: 'm' }), e => e.code === 'too-large')
   const { optimize } = host([{ type: 'finish', reason: { kind: 'error', failure: { code: 'bad secret detail', message: 'PRIVATE' } } }])
   await assert.rejects(optimize({ text: '原文', provider: 'p', model: 'm' }), e => e.code === 'provider' && e.reason === 'unknown')
+})
+
+test('模型准备期间取消后，即使供应商忽略取消也不能再发出草稿', async () => {
+  const controller = new AbortController()
+  let dispatched = false
+  const optimize = createOptimizer({ llm: { async prepareCall() {
+    controller.abort()
+    return { stream() { dispatched = true; return chunks([]) } }
+  } } })
+  await assert.rejects(optimize({ text: '原文', provider: 'p', model: 'm' }, controller.signal), e => e.code === 'aborted')
+  assert.equal(dispatched, false)
 })
 
 test('准备调用失败沿用提供方错误码，元数据超窗在调用前拒绝', async () => {
@@ -550,6 +564,8 @@ test('设置页关闭后每次点击都读取其他窗口最近选定或清除�
   const second = createPreferences(() => storage)
   first.set({ provider: 'old', model: 'a' })
   assert.equal(first.getSnapshot().model.provider, 'old')
+  second.setContextTurns(5)
+  assert.equal(second.getSnapshot().model.provider, 'old', '修改对话轮数时保留其他窗口选定的模型')
   second.set({ provider: 'new', model: 'b' })
   assert.deepEqual(first.getSnapshot(), second.getSnapshot())
   assert.equal(first.getSnapshot(), first.getSnapshot())
@@ -595,34 +611,19 @@ test('配置模块注册一个模型选择行，拒绝任意界面内容或未�
 })
 
 test('配置模型选择器读取共享目录、保存偏好和恢复跟随当前模型', async () => {
-  let resolveCatalog
-  const catalogRequests = []
-  const models = { catalog: () => new Promise(resolve => { catalogRequests.push(resolve) }) }
-  const shared = createModelCatalog(() => models)
-  assert.equal(shared.getSnapshot().status, 'idle')
-  const firstLoad = shared.load()
-  const secondLoad = shared.load()
-  assert.equal(firstLoad, secondLoad)
-  assert.equal(shared.getSnapshot().status, 'loading')
-  assert.equal(catalogRequests.length, 1)
-  resolveCatalog = catalogRequests[0]
-  const catalogValue = { groups: [{ id: 'acct', name: 'Account', models: [{ id: 'flash', name: 'Flash' }] }], failures: [] }
-  resolveCatalog({ ok: true, value: catalogValue })
-  await firstLoad
-  assert.equal(shared.getSnapshot().status, 'ready')
-  assert.equal(shared.getSnapshot().value.groups[0].models[0].name, 'Flash')
-  assert.equal((await createModelCatalog(() => null).load()), null)
-  models.catalog = async () => ({ ok: true, value: catalogValue })
-  assert.equal(await shared.load(), catalogValue)
   const model = { id: 'flash', name: 'Flash', reasoning: { efforts: [{ id: 'high', name: 'High' }] } }
   let catalogState = { status: 'ready', error: null, value: { groups: [{ id: 'acct', name: 'Account', models: [model] }], failures: [] } }
   const subscribers = new Set()
   let loads = 0
-  const catalog = {
-    getSnapshot: () => catalogState,
-    subscribe: fn => { subscribers.add(fn); return () => subscribers.delete(fn) },
-    load: async () => { loads++ },
-  }
+  let retries = 0
+  const catalog = createModelCatalog({
+    catalogState: {
+      getSnapshot: () => catalogState,
+      subscribe: fn => { subscribers.add(fn); return () => subscribers.delete(fn) },
+    },
+    readCatalog: async () => { loads++; return catalogState },
+    refreshCatalog: async () => { retries++ },
+  })
   let preference = null
   const changes = []
   const directory = createModelDirectory(catalog, {
@@ -633,23 +634,25 @@ test('配置模型选择器读取共享目录、保存偏好和恢复跟随当�
   const initial = directory.getSnapshot()
   assert.equal(initial.current, null)
   assert.equal(initial.status, 'ready')
-  assert.equal(initial.groups[0].models[0].reasoning, undefined)
+  assert.equal(initial.groups, catalogState.value.groups)
+  assert.equal(initial.groups[0].models[0], model)
   assert.equal(directory.getSnapshot(), initial)
   assert.deepEqual(await directory.select({ provider: 'acct', model: 'flash', reasoningEffort: 'high' }), { ok: true, value: undefined })
   assert.deepEqual(changes, [{ provider: 'acct', model: 'flash' }])
   assert.equal(directory.getSnapshot().current.model, 'flash')
-  assert.equal(directory.getSnapshot().routable, true)
   assert.ok(notified >= 1)
   assert.equal(directory.clear().ok, true)
   assert.equal(preference, null)
   assert.equal(directory.getSnapshot().current, null)
-  assert.equal(directory.getSnapshot().routable, null)
-  directory.load()
+  assert.equal(await directory.load(), catalogState.value)
   assert.equal(loads, 1)
+  assert.equal(retries, 0)
   catalogState = { status: 'error', error: 'down', value: catalogState.value }
   for (const notify of subscribers) notify()
   assert.equal(directory.getSnapshot().status, 'error')
   assert.equal(directory.getSnapshot().error, '无法加载')
+  assert.equal(await directory.load(), null)
+  assert.equal(retries, 1)
   stop()
   assert.equal(subscribers.size, 0)
   assert.deepEqual(normalizeModel({ provider: 'a', model: 'b', extra: 1 }), { provider: 'a', model: 'b' })
@@ -659,7 +662,17 @@ test('配置模型选择器读取共享目录、保存偏好和恢复跟随当�
 test('客户端注册按钮、插件页设置入口和当前会话模型访问权，不替换原生输入', async () => {
   const source = readFileSync(new URL('../packages/prompt-optimizer-silicon-based/client.js', import.meta.url), 'utf8')
   let definition
-  vm.runInNewContext(source, { window: { __ModuleLoader__: { load(value) { definition = value } } } })
+  let closed = 0
+  const cleanups = []
+  const writes = []
+  vm.runInNewContext(source, {
+    window: { __DSH_BOOT__: {}, __ModuleLoader__: { load(value) { definition = value } } },
+    BroadcastChannel: class { close() { closed++ } }, AbortController, AbortSignal, setTimeout, clearTimeout,
+    fetch: async (url, init) => {
+      if (init?.method === 'POST') writes.push(JSON.parse(init.body))
+      return { ok: true, json: async () => ({ ok: true, revision: 3, data: {} }) }
+    },
+  })
   const react = { createElement: (type, props, ...children) => ({ type, props, children }) }
   const plugin = definition.factory(id => (id === PRIMITIVES_ID ? primitivesStub : react))
   const registered = []
@@ -667,7 +680,7 @@ test('客户端注册按钮、插件页设置入口和当前会话模型访问�
   const directory = { store: { getSnapshot: () => ({ current: { provider: 'current', model: 'm' } }) }, load: async () => {} }
   const ctx = {
     locale: { register: (ns, dictionaries) => { assert.equal(ns, 'prompt-optimizer-silicon-based'); assert.equal(dictionaries.zh.button, '优化提示词') }, bind: () => key => key },
-    effect: run => run(), inject() {},
+    effect: run => { const cleanup = run(); if (cleanup) cleanups.push(cleanup) }, inject() {},
     slots: { inject: (name, fn) => fn(), register: (options, component) => { registered.push({ options, component }); return () => {} } },
     modelDirectories: { directoryFor: id => { assert.equal(id, 's1'); return directory } },
     sessions: { scope: id => { assert.equal(id, 's1'); return { id } } },
@@ -696,8 +709,16 @@ test('客户端注册按钮、插件页设置入口和当前会话模型访问�
   assert.equal(typeof settingsFace.preferences.getSnapshot, 'function')
   assert.equal(typeof settingsFace.catalog.load, 'function')
   assert.deepEqual(JSON.parse(JSON.stringify(settingsFace.preferences.getSnapshot())), DEFAULT_PREFERENCES)
+  await new Promise(resolve => setImmediate(resolve))
   assert.equal(settingsFace.preferences.setInjectContext(true), true)
   assert.equal(settingsFace.preferences.getSnapshot().injectContext, true)
+  assert.equal(injectFace.readPreferences().injectContext, true)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(writes, [{
+    id: 'prompt-optimizer-silicon-based', revision: 3, data: { ...DEFAULT_PREFERENCES, injectContext: true },
+  }])
+  for (const cleanup of cleanups) cleanup()
+  assert.equal(closed, 1)
 })
 
 test('按钮尊重锁定态、保留编辑器焦点，成功仅写回草稿', async () => {
@@ -727,7 +748,8 @@ test('按钮尊重锁定态、保留编辑器焦点，成功仅写回草稿', as
   const plugin = definition.factory(id => (id === PRIMITIVES_ID ? primitivesStub : react))
   const registered = []
   let plain = draft({ draft: '原文', draftRev: 1 })
-  const shell = { state: { getSnapshot: () => plain }, draftSnapshot: {} }
+  let editable = true
+  const shell = { state: { getSnapshot: () => plain }, draftSnapshot: {}, canInsertReferences: () => editable }
   const ctx = {
     locale: { register: () => () => {}, bind: () => key => key },
     effect: run => run(),
@@ -744,14 +766,19 @@ test('按钮尊重锁定态、保留编辑器焦点，成功仅写回草稿', as
   const preferences = settingsEntry.options.inject().preferences
   const injected = buttonEntry.options.inject('s1')
   const render = extra => {
-    const wrapper = buttonEntry.component({ sessionId: 's1', t: key => key, useInput: fn => fn(plain), ...injected, ...extra })
+    const wrapper = buttonEntry.component({ sessionId: 's1', t: key => key, useInput: fn => fn(plain),
+      useSession: fn => fn({ removed: false, subagent: null }), ...injected, ...extra })
     const tip = wrapper.type(wrapper.props).children.find(child => child.type === primitivesStub.Tooltip)
     assert.ok(tip, '魔法棒外层包裹官方 Tooltip')
     assert.equal(tip.props.side, 'top')
     assert.equal(tip.props.portal, true)
     return tip.children[0]
   }
-  assert.equal(render({ locked: true }).props.disabled, true)
+  assert.equal(render({ useSession: fn => fn({ removed: true, subagent: null }) }).props.disabled, true)
+  assert.equal(render({ useSession: fn => fn({ removed: false, subagent: { address: { mode: 'read-only' } } }) }).props.disabled, true)
+  editable = false
+  assert.equal(render({}).props.disabled, true)
+  editable = true
   shell.draftSnapshot.quotes = [{ text: '不应传给模型的引文' }]
   const quoted = render({})
   assert.equal(quoted.props.disabled, true)
@@ -764,7 +791,16 @@ test('按钮尊重锁定态、保留编辑器焦点，成功仅写回草稿', as
     persistDraft: () => calls.push(['persist']),
   }
   const modelDirectory = { getSnapshot: () => ({ current: { provider: 'p', model: 'm' } }), load: async () => {} }
-  const button = render({ locked: false, inputActions, modelDirectory, notify: (...args) => calls.push(['notify', ...args]) })
+  const button = render({ inputActions, modelDirectory, notify: (...args) => calls.push(['notify', ...args]) })
+  const wand = button.children[0].type()
+  assert.equal(wand.type, 'svg')
+  assert.equal(wand.props.width, 18)
+  assert.equal(wand.props.height, 18)
+  assert.equal(wand.children[0].props.d, 'M3 18 14 7l3 3L6 21z M11 10l3 3')
+  editable = false
+  await button.props.onClick()
+  assert.equal(requests, 0)
+  editable = true
   assert.equal(button.props.disabled, false)
   assert.equal(button.props.title, undefined, '不再使用原生 title')
   assert.equal(button.props['aria-label'], 'button', 'aria-label 保留无障碍名称')
@@ -783,10 +819,16 @@ test('按钮尊重锁定态、保留编辑器焦点，成功仅写回草稿', as
   preferences.setContextMaxChars(500)
   const contextCalls = []
   const contextMessages = [{ role: 'user', text: '上一轮问题' }, { role: 'assistant', text: '上一轮回答' }]
-  const contextButton = render({
-    locked: false, inputActions, modelDirectory, notify: (...args) => calls.push(['notify', ...args]),
+  const withContext = {
+    inputActions, notify: (...args) => calls.push(['notify', ...args]),
     readContext: options => { contextCalls.push(options); return contextMessages },
-  })
+  }
+  const unavailable = render(withContext)
+  await unavailable.props.onClick()
+  assert.deepEqual(calls, [['notify', 'error', 'noModel']])
+  assert.equal(contextCalls.length, 0)
+  calls.length = 0
+  const contextButton = render({ ...withContext, modelDirectory })
   await contextButton.props.onClick()
   assert.deepEqual(JSON.parse(JSON.stringify(contextCalls)), [{ turns: 2, maxChars: 500 }])
   assert.deepEqual(bodies.at(-1).context, contextMessages)
@@ -809,6 +851,47 @@ test('按钮尊重锁定态、保留编辑器焦点，成功仅写回草稿', as
   await contextButton.props.onClick()
   assert.deepEqual(calls, [])
 })
+
+test('真实 DSH 模型服务按指定模型改写草稿，未注册的供应商不回退到其他模型', {
+  skip: !process.versions.electron || !process.env.DSH_INSTALL_DIR, timeout: 10000,
+}, () => withRuntime(async ({ ctx, requireDsh }) => {
+  const { LlmAdapter } = requireDsh('@deepseek-ai/dsh-llm')
+  const calls = []
+  class LocalAdapter extends LlmAdapter {
+    async resolveModel(provider, model) {
+      const efforts = ['low', 'high'].map(id => ({ id, name: id }))
+      return { provider, id: model, name: model, reasoning: { efforts, defaultEffort: 'high' } }
+    }
+    async *stream(options) {
+      calls.push(options)
+      const text = '请为排序函数添加空数组测试。'
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'text-delta', index: 0, text }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+  }
+  ctx.llm.registerAdapter(['local'], new LocalAdapter())
+  let endpoint
+  ctx.provide('connection', { fetch: { register(route) { endpoint = route; return () => { endpoint = undefined } } } })
+  const fiber = await ctx.plugin(optimizerPlugin)
+  assert.equal(fiber.state, 2)
+  const run = provider => requestOptimization({
+    text: '补空数组测试', provider, model: 'rewrite', context: [{ role: 'user', text: '请实现排序函数。' }],
+    fetchImpl(path, init) {
+      assert.equal(`/${path}`, endpoint.path)
+      return endpoint.fetch(new Request(`http://localhost/${path}`, init))
+    },
+  })
+  assert.equal(await run('local'), '请为排序函数添加空数组测试。')
+  await assert.rejects(run('missing'), { code: 'provider', reason: 'NO_ADAPTER' })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].model, 'rewrite')
+  assert.equal(calls[0].reasoningEffort, 'low')
+  assert.match(calls[0].messages[0].content[0].text, /请实现排序函数。[\s\S]+<draft>\n补空数组测试\n<\/draft>/)
+  await fiber.dispose()
+  assert.equal(endpoint, undefined)
+}))
 
 test('插件停用/卸载通过 lifetime signal 中止正在进行的模型流', async () => {
   let registeredRoute, disposeEffect, seenPrepareSignal, seenStreamSignal
@@ -859,9 +942,12 @@ test('插件停用/卸载通过 lifetime signal 中止正在进行的模型流',
   assert.deepEqual(await response.json(), { ok: false, code: 'aborted' })
 })
 
-test('CSS 排序将魔法棒放在模型选择器右侧、保持唤醒之前', () => {
+test('团队、魔法棒和保持唤醒按顺序排列，间距统一由输入框控制', () => {
+  const team = readFileSync(new URL('../packages/model-picker-silicon-based/src/team-button.css', import.meta.url), 'utf8')
   const css = readFileSync(new URL('../packages/prompt-optimizer-silicon-based/src/style.css', import.meta.url), 'utf8')
   const wl = readFileSync(new URL('../packages/wake-lock-silicon-based/src/style.css', import.meta.url), 'utf8')
+  assert.match(team, /\.sbt-button\s*\{[^}]*order:\s*1\b/)
   assert.match(css, /\.spo-button\s*\{[^}]*order:\s*1\b/)
   assert.match(wl, /\.wl-seat\s*\{[^}]*order:\s*2\b/)
+  assert.doesNotMatch([team, css, wl].join('\n'), /\.(?:sbt-button|spo-button|wl-seat|wl-trigger)\s*\{[^}]*\bmargin[\w-]*:\s*-/)
 })

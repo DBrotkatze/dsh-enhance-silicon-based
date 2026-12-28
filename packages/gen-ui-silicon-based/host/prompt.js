@@ -6,8 +6,8 @@ export const OPENUI_PROMPT_ORDER = 10150
 export const OPENUI_PROMPT_RETIREMENT = 'OpenUI layout instructions are no longer active. Reply with ordinary Markdown and Mermaid.'
 export const OPENUI_PROMPT_TEXT = readFileSync(new URL('../generated/openui.prompt.md', import.meta.url), 'utf8')
 
-// rc.4 has no dedicated interactive-session marker; delegated and background
-// children are the sessions with origin "subagent" or a positive depth.
+// Side conversations and rewinds also have parents. Only delegated sessions
+// have origin "subagent" or a positive delegation depth.
 export function isOpenUiPromptAgent(agent) {
   const header = agent?.session?.header
   if (!header) return false

@@ -2,8 +2,7 @@
 // guidance, presentation metadata and visibility, but own execution in each
 // agent scope. No global tools leak into Chat, Minimal or filtered agents.
 import { randomUUID } from 'node:crypto'
-import { createControls } from './controls.js'
-import { childOptions, discoverModels } from './models.js'
+import { childOptions } from './models.js'
 import { createChildSetup } from './child.js'
 import { DEFAULT_ID } from './default.js'
 
@@ -67,7 +66,7 @@ function checked(definition, execute) {
   }
 }
 
-function delegation(ctx, registry, setup, inherited, provider, toolConfig) {
+function delegation(ctx, registry, setup, inherited, toolConfig) {
   const { parameters } = inherited
   const selectable = Object.hasOwn(parameters.properties, 'provider')
   const definition = {
@@ -80,17 +79,21 @@ function delegation(ctx, registry, setup, inherited, provider, toolConfig) {
       },
     },
   }
-  return checked(definition, async (args, exec) => {
-    const template = await resolveTemplate(registry, args.template)
+  return checked(definition, async ({ template: ref, ...args }, exec) => {
+    const template = await resolveTemplate(registry, ref)
+    exec.signal.throwIfAborted()
+    if (!template?.systemPrompt && !template?.permission && !template?.model) {
+      return inherited.execute(args, exec)
+    }
     const parent = exec.agent
-    const agentOptions = childOptions(ctx, parent, args, template, selectable, toolConfig.agentOptions)
+    const agentOptions = childOptions(ctx, parent, args, template, selectable, toolConfig)
     // Honor the tool row's own depth policy: 0 disables recursion, a number caps
     // it, 'provider-managed' leaves it undefined, and only an unset value falls
     // back to the global setting (exact official dsh-tool-subagent semantics).
     const maxDepth = ctx.subagents.resolveMaxDepth(toolConfig.maxDepth)
     const agentPreset = args.agent_preset ?? toolConfig.agentPreset
     const spec = {
-      provider, parent, delivery: 'parent', signal: exec.signal,
+      provider: toolConfig.provider, parent, delivery: 'parent', signal: exec.signal,
       label: args.description || template?.description || template?.name || inherited.name,
       prompt: text(args.prompt),
       ...(args.name !== undefined ? { name: args.name } : {}),
@@ -143,10 +146,8 @@ function validToolRowConfig(config, expectedProvider) {
 
 // Recover the exact tool-subagent row config that produced `inherited` by
 // matching the active plugin fiber owning that registration scope. Refuse to
-// guess when the layer is unknown, custom-composed or ambiguous.
-function toolRowConfig(ctx, agent, inherited, name, provider) {
-  const preset = ctx.get('agentPresets')?.composedPreset(agent.ctx)
-  if (preset !== undefined && !builtinPresets.has(preset)) return undefined
+// guess when the layer is unknown or ambiguous. inheritedTools checks presets.
+function toolRowConfig(ctx, inherited, provider) {
   const scopeKey = registrationScopeKey(ctx.tools, inherited)
   if (scopeKey === NO_LAYER || !ctx.registry || typeof ctx.registry.values !== 'function') return undefined
   const matches = []
@@ -156,7 +157,7 @@ function toolRowConfig(ctx, agent, inherited, name, provider) {
       if (fiber?.state !== 2 || fiber.uid === null) continue
       if (scopeKeyOf(fiber.ctx) !== scopeKey) continue
       const config = fiber._effectiveConfig ?? fiber.config
-      if (config && (config.toolName ?? 'subagent') === name) matches.push(config)
+      if (config && (config.toolName ?? 'subagent') === inherited.name) matches.push(config)
     }
   }
   if (matches.length !== 1 || !validToolRowConfig(matches[0], provider)) return undefined
@@ -220,18 +221,12 @@ export function registerToolsPerAgent(ctx, registry) {
   const agents = new Map()
   const lifetime = new AbortController()
   const setup = createChildSetup(ctx, lifetime.signal)
-  const controls = createControls(ctx, lifetime.signal)
   const list = templateDiscovery(registry)
   const listTemplates = checked(list, list.execute)
   // Keep unaffected definitions stable across backend changes. DSH pins a
   // tool's identity to its declaration for the duration of a model step.
   const replacements = new WeakMap()
-  const ownedDefinitions = new Set()
-  const tracked = definition => { ownedDefinitions.add(definition); return definition }
-  function replacement(original, create) {
-    if (!replacements.has(original)) replacements.set(original, create())
-    return replacements.get(original)
-  }
+  const ownedDefinitions = new WeakSet([listTemplates])
   const off = []
   off.push(applyRestrictionFilter(ctx, ownedDefinitions))
 
@@ -242,17 +237,17 @@ export function registerToolsPerAgent(ctx, registry) {
     for (const [name, provider] of [['subagent', 'spawn'], ['subagent_fork', 'fork']]) {
       const inherited = get(name)
       if (!inherited || ownedDefinitions.has(inherited) || !ctx.subagents.getProvider(provider)?.continuable) continue
-      const toolConfig = toolRowConfig(ctx, agent, inherited, name, provider)
-      if (!toolConfig) continue
-      tools.push(tracked(replacement(inherited, () => delegation(ctx, registry, setup, inherited, provider, toolConfig))))
+      let replacement = replacements.get(inherited)
+      if (!replacement) {
+        const toolConfig = toolRowConfig(ctx, inherited, provider)
+        if (!toolConfig) continue
+        replacement = delegation(ctx, registry, setup, inherited, toolConfig)
+        replacements.set(inherited, replacement)
+        ownedDefinitions.add(replacement)
+      }
+      tools.push(replacement)
     }
-    if (tools.length && !get(templateTool)) tools.push(tracked(listTemplates))
-    const discovery = get('list_subagent_models')
-    if (discovery) tools.push(tracked(replacement(discovery, () => checked(discovery, (args, exec) => discoverModels(ctx, args, exec)))))
-    for (const [name, execute] of Object.entries(controls)) {
-      const inherited = get(name)
-      if (inherited) tools.push(tracked(replacement(inherited, () => checked(inherited, execute))))
-    }
+    if (tools.length && !get(templateTool)) tools.push(listTemplates)
     // The agent's owning fiber need not declare our plugin's injections.
     const scoped = agent.ctx.get('tools')
     const dispose = agent.ctx.effect(function* () {
@@ -281,7 +276,6 @@ export function registerToolsPerAgent(ctx, registry) {
     for (const remove of off) remove()
     for (const remove of agents.values()) remove()
     agents.clear()
-    ownedDefinitions.clear()
     setup.dispose()
   }
 

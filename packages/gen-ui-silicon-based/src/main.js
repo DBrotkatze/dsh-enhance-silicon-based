@@ -7,7 +7,7 @@ import { OpenUiFence, clearOpenUiSourceView } from './openui/fence.js'
 import { formatFormDraftFields } from './openui/form-draft.js'
 import { LayoutAction, LayoutPanel } from './openui/manual-view.js'
 import { layoutStore, runLayout } from './openui/manual.js'
-import { preferences, setPreference } from './settings.js'
+import { connectPreferences, preferences, setPreference } from './settings.js'
 import { PluginSettings } from './plugin-settings.js'
 import { createModelCatalog } from '../../../shared/model-catalog.js'
 import openUiCss from './openui/openui.css'
@@ -51,13 +51,14 @@ export default {
   inject: ['slots', 'locale', 'configForms', 'sessions', 'conversation', 'modelDirectories'],
   apply(ctx) {
     ctx.effect(() => ctx.locale.register(name, dictionaries))
+    ctx.effect(connectPreferences, 'gen-ui: preferences')
     ctx.effect(acquireSharedStyles, 'gen-ui: shared styles')
     ctx.effect(() => disposeDiagrams)
     ctx.effect(() => () => {
       layoutStore.clear()
       clearOpenUiSourceView()
     }, 'gen-ui: layout cache')
-    const modelCatalog = createModelCatalog(() => ctx.get('remote:models'))
+    const modelCatalog = createModelCatalog(ctx.modelDirectories)
     ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
       name: 'plugins.bundle.settings', id: name, order: 10, locale: name,
       inject: () => ({ form: ctx.configForms.get(name), preferences, setPreference, catalog: modelCatalog }),
@@ -71,17 +72,24 @@ export default {
     const getFormDisabled = () => false
 
     function composer(sessionId) {
+      const binding = ctx.sessions.binding(sessionId)
       const input = ctx.conversation.input.for(ctx.sessions.scope(sessionId))
       return {
         fillDraft(text, meta) {
-          if (typeof text !== 'string' || !text.trim()) return false
+          if (!binding || typeof text !== 'string' || !text.trim() || !input.canInsertReferences()) return false
           const fields = meta && typeof meta === 'object'
             ? formatFormDraftFields(meta.formState, meta.formName)
             : []
           const body = fields.length ? `${text}\n${fields.join('\n')}` : text
-          const draft = input.state.getSnapshot().draft.trim()
-          input.setDraft(draft ? `${draft}\n${body}` : body)
-          return true
+          // Append to the semantic draft so existing references, quotes and commands survive.
+          try {
+            return ctx.conversation.input.requestDraftInitialization(binding, {
+              prompt: body, whenDraftExists: 'append',
+            }) === 'applied'
+          } catch {
+            // A stale block must never write into a replacement session binding.
+            return false
+          }
         },
         notify: (level, text) => input.notify(level, text),
         openUrl: openExternalUrl,

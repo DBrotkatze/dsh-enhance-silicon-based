@@ -1,9 +1,10 @@
-// Pure UI preference state shared by the model picker popup and its embedded
-// uses in settings/subagents. No Host network code lives here: the owning
-// plugin (model-picker-silicon-based) attaches its Host bridge via onUserChange.
+// Each plugin bundles its own store. The browser's storage event only reaches
+// other windows, so local changes also notify the other bundles in this one.
 
 const ICONS_KEY = 'dsh.silicon-based.model-picker.show-icons'
 const RAIL_WIDTH_KEY = 'dsh.silicon-based.model-picker.rail-width'
+const LOCAL_CHANGE = 'dsh.silicon-based.model-picker.change'
+const source = Symbol()
 export const RAIL_WIDTH_DEFAULT = 176
 export const RAIL_WIDTH_MIN = 110
 export const RAIL_WIDTH_MAX = 360
@@ -20,7 +21,24 @@ const railListeners = new Set()
 const userChangeListeners = new Set()
 
 function emit(set) { for (const notify of [...set]) notify() }
-function emitUserChange(field) { for (const fn of [...userChangeListeners]) fn(field) }
+function publish(field, value, fromHost) {
+  if (!fromHost) emit(userChangeListeners)
+  window.dispatchEvent?.(new CustomEvent(LOCAL_CHANGE, { detail: { source, field, value, fromHost } }))
+}
+
+function receive({ detail }) {
+  if (!detail || detail.source === source) return
+  const { field, value, fromHost } = detail
+  if (field === 'showModelIcons' && typeof value === 'boolean') {
+    if (snapshot.showModelIcons === value) return
+    snapshot = { showModelIcons: value }
+    emit(listeners)
+  } else if (field === 'railWidth' && Number.isFinite(value)) {
+    railWidthStored = railWidth = clampRailWidth(value)
+    emit(railListeners)
+  } else return
+  if (!fromHost) emit(userChangeListeners)
+}
 
 function readRailFromStorage() {
   try {
@@ -68,13 +86,15 @@ function onStorage(event) {
 
 let attached = false
 function syncWindowAttachment() {
-  const need = listeners.size > 0 || railListeners.size > 0
+  const need = listeners.size > 0 || railListeners.size > 0 || userChangeListeners.size > 0
   if (need && !attached) {
     attached = true
-    try { window.addEventListener('storage', onStorage) } catch { /* sandboxed realm */ }
+    window.addEventListener?.('storage', onStorage)
+    window.addEventListener?.(LOCAL_CHANGE, receive)
   } else if (!need && attached) {
     attached = false
-    try { window.removeEventListener('storage', onStorage) } catch { /* sandboxed realm */ }
+    window.removeEventListener?.('storage', onStorage)
+    window.removeEventListener?.(LOCAL_CHANGE, receive)
   }
 }
 
@@ -111,7 +131,7 @@ export function setShowModelIcons(value, { fromHost = false } = {}) {
   if (next !== snapshot.showModelIcons) snapshot = { showModelIcons: next }
   try { window.localStorage.setItem(ICONS_KEY, String(next)); memoryOnly = false } catch { memoryOnly = true }
   emit(listeners)
-  if (!fromHost) emitUserChange('showModelIcons')
+  publish('showModelIcons', next, fromHost)
 }
 
 export function getRailWidthSnapshot() {
@@ -142,7 +162,7 @@ export function setRailWidth(value, { fromHost = false } = {}) {
   if (clamped !== railWidth) railWidth = clamped
   try { window.localStorage?.setItem(RAIL_WIDTH_KEY, String(clamped)); memoryRailOnly = false } catch { memoryRailOnly = true }
   emit(railListeners)
-  if (!fromHost) emitUserChange('railWidth')
+  publish('railWidth', clamped, fromHost)
 }
 
 export function applyHostPickerPreferences(data) {
@@ -157,6 +177,11 @@ export function applyHostPickerPreferences(data) {
 }
 
 export function onPickerUserChange(listener) {
+  if (!attached) restoreFromStorage()
   userChangeListeners.add(listener)
-  return () => userChangeListeners.delete(listener)
+  syncWindowAttachment()
+  return () => {
+    userChangeListeners.delete(listener)
+    syncWindowAttachment()
+  }
 }

@@ -1,7 +1,7 @@
 {
   "name": "subagents-silicon-based",
   "version": "1.14.0",
-  "description": "[硅基]更好的子智能体，接管子智能体设置和委派工具，支持自定义模板、权限、模型与运行限制。",
+  "description": "[硅基]更好的子智能体，为新建和继承对话的子智能体提供自定义模板、提示词、模型与权限。",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -49,7 +49,7 @@
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-api-remotes"
+        "@deepseek-ai/dsh-client-ui-model-selection"
       ]
     }
   }

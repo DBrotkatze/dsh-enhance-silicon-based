@@ -92,7 +92,7 @@ export function OpenUiBlock(props) {
     // filled-draft confirmation is a self-dismissing toast instead.
     fillDraft: typeof fillDraft === 'function'
       ? (message, meta) => {
-          if (fillDraft(message, meta) === false) return
+          if (fillDraft(message, meta) === false) return false
           setDraftToast((seq) => seq + 1)
         }
       : null,

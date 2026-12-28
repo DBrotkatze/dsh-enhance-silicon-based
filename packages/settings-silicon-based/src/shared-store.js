@@ -1,4 +1,4 @@
-// A tiny external store for the permission catalog and confirmation watcher.
+// A tiny external store for plugin-owned state.
 // Snapshots are replaced only on writes, so React's useSyncExternalStore sees
 // a stable value between notifications.
 export function createSharedStore(initial) {

@@ -1,58 +1,35 @@
 import React from 'react'
-import { PlaceholderLogo } from './ModelLogo.js'
+import { Button, IconChevronDownOutlineRegular, IconDataOutlineRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { ModelLogo } from './ModelLogo.js'
+import { pickerPreferences } from './preferences.js'
 
 const h = React.createElement
-
-// Trigger chip (kept inline: it must sit inside the composer's measured row).
-const mpTrigger = {
-  display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0, maxWidth: '360px', height: '28px',
-  padding: '0 6px 0 8px', border: 'none', borderRadius: 'var(--dsw-radius-sm)',
-  background: 'transparent', color: 'var(--dsw-alias-label-secondary)', fontSize: '13px', lineHeight: '20px',
-  fontWeight: 400, cursor: 'pointer',
-}
-const mpTriggerLabel = { display: 'var(--dsh-composer-model-text-display, block)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
-const mpTriggerEffort = {
-  ...mpTriggerLabel, flexShrink: 1000,
-  color: 'var(--dsw-alias-label-caption)',
-}
+const labelStyle = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
 
 export function ModelTrigger({
-  currentModel, currentGroup, effortName, loading, t, triggerRef, anchorName, locked, open, busy, setPanel,
-  placeholder, variant = 'composer', labelText, hintId, onKeyDown,
+  currentModel, currentGroup, loading, t, triggerRef, anchorName, locked, open, busy, setPanel,
+  placeholder, labelText, hintId, onKeyDown, composer, effortName, resolveText,
 }) {
-  const triggerModel = currentModel
-    ? currentModel.name
-    : placeholder ?? (loading ? t('loading') : t('select'))
-  const triggerTitle = [currentModel && currentGroup.displayName, triggerModel, effortName].filter(Boolean).join(' · ')
-  const setting = variant === 'setting'
-  return h(
-    'button',
-    {
-      type: 'button',
-      ref: triggerRef,
-      style: {
-        ...mpTrigger, '--lmp-anchor': anchorName,
-        ...setting ? {
-          height: '36px', padding: '0 14px', gap: '12px', maxWidth: '100%',
-          borderRadius: 'var(--dsw-radius-md)', background: 'var(--dsw-alias-bg-module-platform)',
-          color: 'var(--dsw-alias-label-primary)',
-        } : {},
-      },
-      className: setting ? 'lmp-trigger lmp-trigger-setting' : 'lmp-trigger',
-      disabled: locked,
-      'aria-haspopup': 'dialog',
-      'aria-expanded': open,
-      'aria-label': labelText ? `${labelText} ${triggerTitle}` : triggerTitle,
-      'aria-describedby': hintId,
-      'aria-busy': busy,
-      title: triggerTitle,
-      onClick: () => setPanel(!open),
-      onKeyDown,
-    },
-    h('span', { style: { display: 'var(--dsh-composer-model-icon-display, none)', width: 16, height: 16 } }, h(PlaceholderLogo)),
-    h('span', { style: mpTriggerLabel }, triggerModel),
-    effortName ? h('span', { style: mpTriggerEffort }, `· ${effortName}`) : null,
-    h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true, style: { flex: '0 0 auto', color: 'var(--dsw-alias-label-caption)' } },
-      h('path', { d: 'M4 6l4 4 4-4', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' })),
-  )
+  const { showModelIcons } = React.useSyncExternalStore(pickerPreferences.subscribe, pickerPreferences.getSnapshot)
+  const label = currentModel?.name ?? placeholder ?? (loading ? t('loading') : t('select'))
+  const title = [currentModel && currentGroup.displayName, label, effortName].filter(Boolean).join(' · ')
+  const display = composer ? 'var(--dsh-composer-model-text-display, block)' : 'block'
+  const badge = composer && currentModel?.badge
+  return h(Button, {
+    variant: 'ghost', size: composer ? 'sm' : 'md', ref: triggerRef, disabled: locked,
+    className: composer ? 'lmp-trigger lmp-trigger-composer' : 'lmp-trigger lmp-trigger-setting',
+    style: composer
+      ? { anchorName, maxWidth: 360, color: 'var(--dsw-alias-label-secondary)', fontSize: 13, lineHeight: '20px' }
+      : { anchorName, maxWidth: '100%', gap: 12, backgroundColor: 'var(--dsw-alias-bg-module-platform)' },
+    'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-busy': busy,
+    'aria-label': labelText ? `${labelText} ${title}` : title,
+    'aria-describedby': hintId, title,
+    onClick: event => setPanel(!open, event?.detail === 0), onKeyDown,
+  },
+  composer && (showModelIcons && currentModel ? h(ModelLogo, { model: currentModel, group: currentGroup })
+    : h('span', { style: { display: 'var(--dsh-composer-model-icon-display, none)' } }, h(IconDataOutlineRegular, { size: 16 }))),
+  badge && h('span', { style: { display, flex: 'none' } }, h(Tag, { tone: badge.tone }, resolveText(badge.text))),
+  h('span', { style: { ...labelStyle, display } }, label),
+  effortName && h('span', { style: { ...labelStyle, display, flexShrink: 1000, color: 'var(--dsw-alias-label-caption)' } }, `· ${effortName}`),
+  h(IconChevronDownOutlineRegular, { size: 12, style: { flex: 'none', color: 'var(--dsw-alias-label-caption)', transform: open ? 'rotate(180deg)' : undefined } }))
 }

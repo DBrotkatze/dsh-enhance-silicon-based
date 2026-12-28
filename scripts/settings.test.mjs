@@ -1,56 +1,4 @@
-/**
- * settings 插件测试:外观菜单与面板注册、配置页模型选择、统一偏好持久化、自动审查确认。
- * 运行:node --test scripts/settings.test.mjs
- *
- * 用例索引（47，按文件中 test() 顺序，供快速定位）：
- *   1. 外观二级显示四个分类，三级菜单连续切换并标记当前偏好
- *   2. 字体风格默认跟随系统，切换会持久化并通知订阅者
- *   3. 字体下载路由固定版本与 gh-proxy 回退，校验 SHA-256 和 SFNT 魔数后入库
- *   4. 字体下载进行中可从状态接口读取已下载字节和总量
- *   5. 三级菜单靠右展开，底部上移，右侧放不下时使用单页以免遮住账户菜单
- *   6. 外观只插入设置和反馈之间，子菜单和未知操作不会触发退出登录
- *   7. 账户入口延迟挂载、撤销和重载时只保留一个外观入口，卸载后恢复原菜单
- *   8. 配置项按插件排序，重复注册被拒绝，旧清理函数不移除新面板
- *   9. 仓库插件通过配置页声明设置，不再自绘 Content 或覆盖共享样式
- *  10. 生成式 UI 与氛围设置都由各自插件页承载，不再进入通用分栏
- *  11. 左下角菜单开关默认使用 DSH 硅基菜单，可切回原版菜单
- *  12. 分栏和独立标签均拒绝自绘入口，标题、说明与菜单只能显示纯文本
- *  13. 选项函数在渲染时取值，空列表是加载态，失效值仍可改选，非法返回被拒绝
- *  14. when 返回 false 时隐藏从属行，条件变化后显示，抛错时退回显示
- *  15. 通用固定在首位，同一插件可同时注册独立标签和分栏，按各自顺序卸载
- *  16. 分段标签用方向键循环切换，Home 和 End 跳到首尾，导航不写入设置
- *  17. 环境菜单由官方 Menu 控制开合，取消不改选择，选中后收起并写入
- *  18. 模型选择器只作为通用分栏，切换图标不写入宿主表单
- *  19. registry 拒绝非 local 携带 options/min/max/step，数字行 onChange false 或越界回退并提示
- *  20. 配置页用模型选择器保存优化模型，并可恢复跟随当前模型
- *  21. 提示词优化的上下文设置默认关闭并隐藏从属项，开启后可设置轮数和字符上限
- *  22. 方向键可恢复跟随模型，拒绝清除时保留选择和菜单，搜索结果可正常提交
- *  23. 目录返回失败、拒绝或同步抛错时能重试，并保留上次成功的目录
- *  24. 目录未加载时快照保持同一引用，避免 useSyncExternalStore 无限重渲染
- *  25. 共享命名约定与非法 id 拒绝
- *  26. 缺失读为默认且不建文件，写入递增 revision，旧 revision 冲突，dispose 后拒绝
- *  27. 损坏 JSON 与更高版本文件拒绝读取且不自动覆盖
- *  28. 路由按 id 懒注册读写，冲突 409，非法 id 与 data 400
- *  29. 桥接：默认不种子，旧值种子，Host 优先，写穿透；离线保留本地
- *  30. 桥接竞态 a：初始 GET 延迟返回期间用户改值并 sync，不被旧值覆盖且按新 revision 落盘
- *  31. 桥接竞态 b：两个独立 bridge 窗口以 409 自动合并，双方改动均不丢失
- *  32. 桥接竞态 c：离线 sync() reject 且不丢本地缓存，422/409 失败同样 reject
- *  33. needsPermissionConfirmation preserves Full access and only skips opted-in Auto review
- *  34. advanceAutoReviewConfirmation acknowledges and confirms only the Auto review slash gate
- *  35. 自动审查偏好默认关闭，设置行可写入并反映到共享偏好
- *  36. 「关闭[自动审查]确认弹窗」关闭时，composer 选择自动审查仍显示风险确认
- *  37. 风险确认复用官方 RiskConfirmation 与权限图标，props 契约与勾选状态正确
- *  38. 「关闭[自动审查]确认弹窗」开启后，composer 直接提交自动审查且完全权限仍需确认
- *  39. 菜单支持方向键、Home、End 和 Esc，打开时聚焦当前权限
- *  40. 「关闭[自动审查]确认弹窗」开启后，/permission 自动确认自动审查，完全权限仍需确认
- *  41. 字体下载对话框自带上进度条样式，进度条沿用 DSH 的轨道与填充 token
- *  42. SFNT 魔数与表目录校验拦截全零/截断字体，zipEntry 防解压炸弹
- *  43. 字体供应链与入库保护：哈希不匹配拒绝落盘，URL 固定 release tag 而非 latest
- *  44. 字体路由错误码规范化：坏 JSON / content-type / 未知 id 返回固定 400 不泄露错误消息
- *  45. 并发 installFont 去重共享同一 Promise，rename 失败清理 .part 临时文件，取消释放流
- *  46. 客户端字体 API 使用前导斜杠 URL 与 AbortSignal，启动恢复字体缺失只回退视觉不回写 Host
- *  47. 外观子菜单 Tab 关闭而不触发 click，方向键计划不变；下载弹窗 busy 时也可取消
- */
+/** Settings menus, model preferences and Host persistence. Run with node --test scripts/settings.test.mjs. */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -61,9 +9,6 @@ import { createConfigStore, configRoute, configFileName, resolveConfigRoot } fro
 import { createHostConfig } from '../shared/host-config.js'
 import { appearanceGroups, extendMenu, followAccountLauncher, placeChoices } from '../packages/settings-silicon-based/src/launcher.js'
 import { dictionaries as configDictionaries } from '../packages/settings-silicon-based/src/locale.js'
-import {
-  AUTO_REVIEW_PRESET, FULL_ACCESS_PRESET, advanceAutoReviewConfirmation, needsPermissionConfirmation,
-} from '../packages/settings-silicon-based/src/permission-logic.js'
 import { createPanelRegistry } from '../packages/settings-silicon-based/src/registry.js'
 import {
   FONT_STYLE_KEY, applyFontStyleFromHost, downloadFont, fontStylePreferences, installFontStyle, setFontStyle,
@@ -368,7 +313,7 @@ test('配置项按插件排序，重复注册被拒绝，旧清理函数不移�
   assert.equal(changes, 3)
 })
 
-function fixture() {
+function fixture(modelDirectories = modelService()) {
   const writes = [], slots = new Map(), dicts = new Map(), warnings = []
   let service, cursor
   const cells = []
@@ -415,18 +360,16 @@ function fixture() {
       warn: (...args) => warnings.push(args.map(value => (value instanceof Error ? value.message : String(value))).join(' ')),
       log: () => {}, error: () => {},
     }
-    vm.runInNewContext(source, { window: { __ModuleLoader__: { load(v) { definition = v } } }, console: sandboxConsole })
+    vm.runInNewContext(source, { setTimeout, clearTimeout, window: { __ModuleLoader__: { load(v) { definition = v } } }, console: sandboxConsole })
     const cleanup = []
     definition.factory(id => clientRequire(react, id)).apply({
-      locale, effect: run => run(), configForms: { get: () => form },
+      locale, modelDirectories, effect: run => run(), configForms: { get: () => form },
       slots: { inject: (_, run) => run(), register: (opts, view) => slots.set(opts.name, view) },
       provide(name, value) { assert.equal(name, 'siliconSettings'); service = value },
       inject(deps, run) {
         const names = Array.isArray(deps) ? deps : [deps]
         if (names.length === 1 && names[0] === 'theme') return
-        // The Auto review surface needs the live Web command services; the
-        // page-only fixture does not provide them, so that optional branch
-        // stays idle here and is covered by the auto-review section of scripts/settings.test.mjs.
+        if (pkg === 'settings') assert.ok(!names.some(name => ['commandUi', 'remote:permissionPresets'].includes(name)))
         if (!names.includes('siliconSettings')) return
         assert.equal(names.length, 1)
         assert.equal(names[0], 'siliconSettings')
@@ -446,7 +389,8 @@ function fixture() {
     function visit(node) {
       if (Array.isArray(node)) return node.forEach(visit)
       if (!node || typeof node !== 'object') return
-      if (typeof node.type === 'function') return visit(node.type(node.props))
+      if (node.type === primitivesStub.Button) node = { ...node, type: 'button' }
+      if (typeof node.type === 'function' && node.type !== primitivesStub.MenuSurface) return visit(node.type(node.props))
       nodes.push(node)
       node.children.forEach(visit)
     }
@@ -801,228 +745,100 @@ test('registry 拒绝非 local 携带 options/min/max/step，数字行 onChange 
   assert.equal(view.alert, undefined)
   assert.ok(calls.includes(8))
 })
-}
 
-// ---- 合并自 scripts/test-config-model.mjs ----
-{
-// Exercises the actual settings bundle with isolated hook state per component.
-// This is a callback harness, not a browser or a substitute for visual review.
-function mount({ accept = () => true } = {}) {
-  const scopes = new Map()
-  const timers = new Map()
-  let timerId = 0
-  let cells
-  let cursor = 0
-  let path = 'root'
-  let dirty = false
-  let effects = []
-  let nodes = []
-  let root
-  const cleanups = []
-  const storage = new Map()
+test('权限控件和命令确认由 DSH 处理，设置插件不再订阅命令或提供免确认开关', () => {
+  const { render, slots } = fixture()
+  assert.equal(slots.has('conversation.input.permission'), false)
+  assert.equal(slots.has('conversation.input.overlay'), false)
+  assert.deepEqual(render().headings, ['菜单'])
+  assert.equal('autoReviewSkipLabel' in configDictionaries.zh, false)
+})
 
-  function trackEffect(fn, deps) {
-    const store = cells
-    const index = cursor++
-    const previous = store[index]
-    if (previous && deps !== undefined && deps.every((value, i) => Object.is(value, previous.deps[i]))) return
-    effects.push(() => {
-      previous?.dispose?.()
-      store[index] = { deps, dispose: fn() }
-    })
-  }
-  const react = {
-    Fragment: Symbol('Fragment'),
-    createElement: (type, props, ...children) => ({ type, props, children }),
-    useCallback: fn => fn,
-    useEffect: trackEffect,
-    useLayoutEffect: trackEffect,
-    useId: () => `id-${path}`,
-    useMemo: fn => fn(),
-    useRef(initial) { return cells[cursor++] ??= { current: initial } },
-    useState(initial) {
-      const store = cells
-      const index = cursor++
-      if (!(index in store)) store[index] = typeof initial === 'function' ? initial() : initial
-      return [store[index], value => {
-        store[index] = typeof value === 'function' ? value(store[index]) : value
-        dirty = true
-      }]
-    },
-    useSyncExternalStore: (_, read) => read(),
-  }
-
-  const window = {
-    addEventListener() {}, removeEventListener() {},
-    localStorage: {
-      getItem: key => storage.get(key) ?? null,
-      setItem: (key, value) => storage.set(key, value),
-      removeItem: key => storage.delete(key),
-    },
-  }
-  function load(file) {
-    let definition
-    vm.runInNewContext(readFileSync(file, 'utf8'), {
-      window: { ...window, __ModuleLoader__: { load(value) { definition = value } } },
-      document: { addEventListener() {}, removeEventListener() {} },
-      setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id },
-      clearTimeout(id) { timers.delete(id) },
-    })
-    return definition.factory(id => clientRequire(react, id))
-  }
-
-  function visit(node, nodePath) {
-    if (Array.isArray(node)) return node.forEach((child, index) => visit(child, `${nodePath}/${index}`))
-    if (!node || typeof node !== 'object') return
-    if (typeof node.type === 'function') {
-      const previousCells = cells
-      const previousCursor = cursor
-      const previousPath = path
-      const childPath = `${nodePath}/${node.type.name}`
-      if (!scopes.has(childPath)) scopes.set(childPath, [])
-      cells = scopes.get(childPath)
-      cursor = 0
-      path = childPath
-      const rendered = node.type(node.props)
-      cells = previousCells
-      cursor = previousCursor
-      path = previousPath
-      return visit(rendered, childPath)
-    }
-    nodes.push(node)
-    node.children.forEach((child, index) => visit(child, `${nodePath}/${index}`))
-  }
-
-  function refresh() {
-    for (let pass = 0; pass < 12; pass++) {
-      dirty = false
-      effects = []
-      nodes = []
-      visit(root, 'settings')
-      for (const run of effects) run()
-      if (!dirty) return
-    }
-    assert.fail('callback state did not settle')
-  }
-
-  const entries = []
-  const sections = []
-  let service
-  function effect(fn) {
-    const dispose = fn()
-    if (typeof dispose === 'function') cleanups.push(dispose)
-    return dispose
-  }
-  const locale = { register: () => () => {}, bind: () => key => key }
-  const form = { getSnapshot: () => ({ status: 'ready', writable: true, value: {} }), subscribe: () => () => {}, set: async () => true }
-  const groups = [
-    { id: 'other', name: 'Other', models: [{ id: 'second', name: 'Second Model', reasoning: { efforts: [{ id: 'high', name: 'High' }] } }] },
-    { id: 'deepseek-account', name: 'DeepSeek Account', models: [{ id: 'flash', name: 'Flash' }] },
-  ]
-  const remote = { models: { catalog: async () => ({ ok: true, value: { default: groups[1].models[0], groups, failures: [] } }) } }
-  const context = {
-    locale, effect,
-    get: name => name === 'remote:models' ? remote.models : undefined,
-    configForms: { get: () => form },
-    slots: {
-      inject: (_, run) => {
-        const dispose = run()
-        if (typeof dispose === 'function') cleanups.push(dispose)
-        return dispose
-      },
-      register(options, component) { entries.push({ options, component }); return () => {} },
-    },
-    provide(name, value) {
-      assert.equal(name, 'siliconSettings')
-      service = value
-      const register = value.registerGeneralSection
-      value.registerGeneralSection = section => {
-        sections.push(section)
-        const row = section.rows[0]
-        const save = row.onChange
-        row.onChange = next => accept(next) && save(next)
-        return register(section)
-      }
-    },
-    inject(deps, run) {
-      if (deps.includes('siliconSettings')) run({ effect, siliconSettings: service })
-    },
-  }
-  load(new URL('../packages/settings-silicon-based/client.js', import.meta.url)).apply(context)
-  load(new URL('../packages/prompt-optimizer-silicon-based/client.js', import.meta.url)).apply({
-    ...context,
-    modelDirectories: { directoryFor: () => ({ store: { getSnapshot: () => ({ current: null, status: 'ready', groups: [] }) }, load: async () => {} }) },
-    sessions: { scope: () => ({}) },
-    conversation: { input: { for: () => ({ notify() {} }) } },
-  })
-  const page = entries.find(entry => entry.options.name === 'settings.section')
-  root = page.component({
-    t: key => key, useMediaQuery: () => false, useMobile: () => false,
-    useDocumentPortal: () => 'portal', useDocumentViewport: () => ({ width: 1024, height: 768 }),
-  })
-  refresh()
-
-  const classes = name => nodes.filter(node => node.props?.className?.split(' ').includes(name))
-  const rows = () => classes('lmp-row')
-  const trigger = () => classes('lmp-trigger-setting')[0]
+function modelService(initial = { status: 'idle', value: null }) {
+  let state = initial
+  const listeners = new Set()
   return {
-    section: sections[0], storage, trigger, rows, refresh, classes,
-    all: () => nodes,
-    inputs: () => nodes.filter(node => node.type === 'input'),
-    search: () => nodes.find(node => node.props?.role === 'combobox'),
-    dialog: () => nodes.find(node => node.props?.role === 'dialog'),
-    async settle() {
-      await new Promise(resolve => setImmediate(resolve))
-      await new Promise(resolve => setImmediate(resolve))
-      refresh()
+    catalogState: {
+      getSnapshot: () => state,
+      subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
     },
-    flushTimers() { for (const [id, run] of [...timers]) { timers.delete(id); run() } },
-    dispose() {
-      for (const scope of scopes.values()) for (const cell of scope) cell?.dispose?.()
-      for (const dispose of cleanups.reverse()) dispose?.()
-    },
+    async readCatalog() { return state },
+    async refreshCatalog() {},
+    publish(next) { state = next; for (const fn of listeners) fn() },
   }
 }
 
-test('目录返回失败、拒绝或同步抛错时能重试，并保留上次成功的目录', async () => {
+test('设置行从 DSH 模型目录读取并保存模型，拒绝写入时保留选择，可以恢复跟随', async () => {
+  const groups = [{ id: 'source', name: 'Source', models: [{ id: 'fast', name: 'Fast' }] }]
+  const directories = modelService({ status: 'ready', value: { groups, failures: [] } })
+  const { service, render } = fixture(directories)
+  let model = null, reject = false
+  service.registerGeneralSection({
+    id: 'model-test', title: '模型',
+    store: { getSnapshot: () => ({ model }), subscribe: () => () => {} },
+    rows: [{ field: 'model', control: 'model', label: '默认模型', onChange(next) {
+      if (reject) return false
+      model = next
+      return true
+    } }],
+  })
+  const trigger = () => render().nodes.find(node => node.props?.['aria-haspopup'] === 'dialog')
+  const options = () => render().nodes.filter(node => node.props?.role === 'option')
+  assert.equal(trigger().props.title, '跟随当前模型')
+  trigger().props.onClick()
+  assert.ok(render().nodes.some(node => node.type === primitivesStub.MenuSurface))
+  assert.deepEqual(options().map(node => node.props['aria-label']), ['跟随当前模型', 'Source · Fast'])
+  await options()[1].props.onClick()
+  assert.deepEqual({ ...model }, { provider: 'source', model: 'fast' })
+  assert.equal(trigger().props.title, 'Source · Fast')
+  trigger().props.onClick()
+  reject = true
+  await options()[0].props.onClick()
+  assert.equal(model.model, 'fast')
+  assert.equal(trigger().props['aria-expanded'], true)
+  assert.ok(render().alert)
+  reject = false
+  await options()[0].props.onClick()
+  assert.equal(model, null)
+})
+
+test('模型目录沿用 DSH 缓存和订阅，仅错误状态触发刷新', async () => {
   const { createModelCatalog } = await import('../shared/model-catalog.js')
   const value = { groups: [], failures: [] }
-  const success = () => Promise.resolve({ ok: true, value })
-  let catalog = success
-  const shared = createModelCatalog(() => ({ catalog }))
-  await shared.load()
-  for (const failure of [
-    async () => ({ ok: false, error: { message: 'offline' } }),
-    async () => { throw new Error('unreachable') },
-    () => { throw new Error('disconnected') },
-  ]) {
-    catalog = failure
-    assert.equal(await shared.load(), null)
-    assert.equal(shared.getSnapshot().status, 'error')
-    assert.equal(shared.getSnapshot().value, value)
-    catalog = success
-    assert.equal(await shared.load(), value)
-    assert.equal(shared.getSnapshot().status, 'ready')
+  const ready = { status: 'ready', value }
+  const directories = modelService(ready)
+  const catalog = createModelCatalog(directories)
+  let refreshes = 0, updates = 0
+  directories.refreshCatalog = async () => {
+    if (++refreshes > 1) directories.publish(ready)
   }
+  const stop = catalog.subscribe(() => updates++)
+  assert.equal(catalog.getSnapshot(), ready)
+  assert.equal(await catalog.load(), value)
+  assert.equal(refreshes, 0)
+  directories.publish({ status: 'error', value: null })
+  assert.equal(await catalog.load(), null)
+  assert.equal(await catalog.load(), value)
+  assert.equal(refreshes, 2)
+  assert.equal(updates, 2)
+  stop()
+  directories.publish({ status: 'idle', value: null })
+  assert.equal(updates, 2)
 })
 
 test('目录未加载时快照保持同一引用，避免 useSyncExternalStore 无限重渲染', async () => {
   const { createModelCatalog, createModelDirectory } = await import('../shared/model-catalog.js')
-  let resolveCatalog
-  const catalog = createModelCatalog(() => ({ catalog: () => new Promise(resolve => { resolveCatalog = resolve }) }))
-  const directory = createModelDirectory(catalog, {
+  const directories = modelService()
+  const directory = createModelDirectory(createModelCatalog(directories), {
     readValue: () => null, onChange: () => true, errorText: () => '无法加载',
   })
-  // React reads the snapshot repeatedly while the catalog is still idle.
   const first = directory.getSnapshot()
-  assert.equal(directory.getSnapshot(), first)
   assert.equal(directory.getSnapshot(), first)
   const stop = directory.subscribe(() => {})
   assert.equal(directory.getSnapshot(), first)
-  void directory.load()
+  directories.publish({ status: 'loading', value: null })
   assert.equal(directory.getSnapshot().status, 'loading')
-  resolveCatalog({ ok: true, value: { groups: [], failures: [] } })
-  await new Promise(resolve => setImmediate(resolve))
+  directories.publish({ status: 'ready', value: { groups: [], failures: [] } })
   const ready = directory.getSnapshot()
   assert.equal(ready.status, 'ready')
   assert.equal(directory.getSnapshot(), ready)
@@ -1270,637 +1086,6 @@ test('桥接竞态 c：离线 sync() reject 且不丢本地缓存，422/409 失�
   assert.deepEqual(local, { v: 3 })
 })
 
-}
-
-// ---- 合并自 scripts/test-auto-review.mjs ----
-{
-const PREFERENCE_KEY = 'dsh.silicon-based.settings.skip-auto-review-confirmation'
-
-const CATALOG = {
-  options: [
-    { value: 'read-only', name: 'read-only' },
-    { value: 'workspace-write', name: 'workspace-write' },
-    { value: FULL_ACCESS_PRESET, name: FULL_ACCESS_PRESET },
-    { value: AUTO_REVIEW_PRESET, name: AUTO_REVIEW_PRESET },
-  ],
-  defaultOptions: [],
-  defaultPreset: 'read-only',
-}
-
-const ACCESS_DICTIONARY = {
-  'mode': 'Access mode, current: {name}',
-  'close': 'Close',
-  'preset.readOnly': 'Read Only',
-  'preset.workspaceWrite': 'Workspace Write',
-  'preset.fullAccess': 'Full access',
-  'confirm.title': 'Enable Full access?',
-  'confirm.description': 'Full access risk.',
-  'confirm.acknowledge': 'I understand the risks',
-  'confirm.cancel': 'Cancel',
-  'confirm.enable': 'Enable Full access',
-  'auto.label': 'Auto review',
-  'auto.badge': 'EXP',
-  'auto.description': 'Auto review description.',
-  'auto.confirm.title': 'Confirm enabling Auto review (experimental)?',
-  'auto.confirm.description': 'Auto review risk.',
-  'auto.confirm.acknowledge': 'I understand these risks and want to continue',
-  'auto.confirm.enable': 'Enable Auto review',
-}
-
-function interpolate(text, params) {
-  if (params === undefined) return text
-  return text.replace(/\{(\w+)\}/g, (match, key) => (
-    Object.hasOwn(params, key) ? String(params[key]) : match))
-}
-
-function createDocument() {
-  const listeners = new Map()
-  const document = {
-    activeElement: null,
-    listeners,
-    addEventListener(type, listener) {
-      if (!listeners.has(type)) listeners.set(type, new Set())
-      listeners.get(type).add(listener)
-    },
-    removeEventListener(type, listener) {
-      listeners.get(type)?.delete(listener)
-    },
-    emit(type, event) {
-      for (const listener of [...(listeners.get(type) ?? [])]) listener(event)
-    },
-  }
-  return document
-}
-
-function createReactRuntime(document) {
-  const hooks = []
-  let cursor = 0
-  let pending = []
-
-  function currentCell(init) {
-    const index = cursor++
-    if (!(index in hooks)) hooks[index] = init()
-    return hooks[index]
-  }
-
-  function textOf(node) {
-    if (node === null || node === undefined || typeof node === 'boolean') return ''
-    if (typeof node === 'string' || typeof node === 'number') return String(node)
-    if (Array.isArray(node)) return node.map(textOf).join('')
-    if (typeof node === 'object') return textOf(node.children)
-    return ''
-  }
-
-  function walk(node, visit) {
-    if (node === null || node === undefined || typeof node !== 'object') return
-    if (Array.isArray(node)) {
-      for (const child of node) walk(child, visit)
-      return
-    }
-    visit(node)
-    walk(node.children, visit)
-  }
-
-  const fakeNodes = new WeakMap()
-  function fakeFor(node) {
-    let fake = fakeNodes.get(node)
-    if (fake !== undefined) return fake
-    const label = textOf(node)
-    fake = {
-      label,
-      isConnected: true,
-      focus() {
-        document.activeElement = fake
-      },
-      contains(target) {
-        return target === fake
-      },
-      getAttribute() {
-        return null
-      },
-    }
-    fakeNodes.set(node, fake)
-    return fake
-  }
-
-  function attachRefs(node) {
-    if (node === null || node === undefined || typeof node !== 'object') return
-    if (Array.isArray(node)) {
-      for (const child of node) attachRefs(child)
-      return
-    }
-    const ref = node.props?.ref
-    if (typeof ref === 'function') ref(fakeFor(node))
-    else if (ref !== null && typeof ref === 'object') ref.current = fakeFor(node)
-    attachRefs(node.children)
-  }
-
-  const Fragment = Symbol('Fragment')
-  const React = {
-    Fragment,
-    createElement(type, props, ...children) {
-      return {
-        type,
-        props: props ?? {},
-        children: children.length === 0 ? undefined
-          : children.length === 1 ? children[0] : children,
-      }
-    },
-    useId() {
-      cursor++
-      return 'sbc-perm-test'
-    },
-    useRef(initial) {
-      return currentCell(() => ({ current: initial }))
-    },
-    useState(initial) {
-      const cell = currentCell(() => ({
-        value: typeof initial === 'function' ? initial() : initial,
-      }))
-      return [cell.value, (next) => {
-        cell.value = typeof next === 'function' ? next(cell.value) : next
-      }]
-    },
-    useCallback(fn) {
-      cursor++
-      return fn
-    },
-    useEffect(fn, deps) {
-      const index = cursor++
-      let cell = hooks[index]
-      if (cell === undefined) {
-        cell = { deps: undefined, cleanup: undefined, initialized: false }
-        hooks[index] = cell
-      }
-      const changed = !cell.initialized || deps === undefined || deps.some((dep, at) => !Object.is(dep, cell.deps?.[at]))
-      if (!changed) return
-      pending.push(() => {
-        if (typeof cell.cleanup === 'function') cell.cleanup()
-        cell.cleanup = fn()
-        cell.deps = deps
-        cell.initialized = true
-      })
-    },
-    useSyncExternalStore(_subscribe, getSnapshot) {
-      cursor++
-      return getSnapshot()
-    },
-  }
-
-  function render(component, props) {
-    cursor = 0
-    pending = []
-    const tree = component(props)
-    attachRefs(tree)
-    for (const effect of pending) effect()
-    return tree
-  }
-
-  return { React, render, textOf, walk }
-}
-
-function createClient({ skip = false } = {}) {
-  const localStorage = new Map()
-  if (skip) localStorage.set(PREFERENCE_KEY, 'true')
-  const document = createDocument()
-  const runtime = createReactRuntime(document)
-  let definition
-
-  const window = {
-    __ModuleLoader__: {
-      load(value) { definition = value },
-    },
-    localStorage: {
-      getItem(key) { return localStorage.get(key) ?? null },
-      setItem(key, value) { localStorage.set(key, String(value)) },
-    },
-    addEventListener() {},
-    removeEventListener() {},
-  }
-
-  const context = vm.createContext({ window, document, console, setTimeout, clearTimeout })
-  new vm.Script(readFileSync(new URL('../packages/settings-silicon-based/client.js', import.meta.url), 'utf8'), {
-    filename: 'settings-silicon-based/client.js',
-  }).runInContext(context)
-
-  const dictionaries = new Map([
-    ['settings-silicon-based', configDictionaries],
-    ['permission.access', { zh: ACCESS_DICTIONARY }],
-  ])
-  const locale = {
-    register(namespace, dictionary) {
-      dictionaries.set(namespace, dictionary)
-      return () => { dictionaries.delete(namespace) }
-    },
-    bind(namespace) {
-      return (key, params) => {
-        const entry = dictionaries.get(namespace)
-        const table = entry?.zh ?? entry?.en ?? entry ?? {}
-        return interpolate(table[key] ?? key, params)
-      }
-    },
-  }
-
-  const slots = new Map()
-  const commands = []
-  const generation = { id: 1 }
-
-  const session = {
-    async command(line) {
-      commands.push(line)
-      return { ok: true, value: { matched: true } }
-    },
-  }
-  const sessions = {
-    binding(id) { return id === 's1' ? { session } : undefined },
-    scope(id) { return id === 's1' ? {} : undefined },
-  }
-  const generationStore = {
-    getSnapshot: () => generation,
-    subscribe() { return () => {} },
-  }
-  const connection = { generation: generationStore }
-  const remote = {
-    permissionPresets: {
-      catalog() { return Promise.resolve({ ok: true, value: CATALOG }) },
-    },
-    $on() { return () => {} },
-  }
-  const popupState = {
-    open: false,
-    command: null,
-    status: 'ready',
-    options: [],
-    search: '',
-    searchLabels: null,
-    active: 0,
-    submitting: false,
-    confirming: null,
-    acknowledged: false,
-    error: null,
-  }
-  const popupCalls = []
-  const popup = {
-    state: {
-      getSnapshot: () => popupState,
-      subscribe() { return () => {} },
-    },
-    acknowledge(value) {
-      popupCalls.push(['acknowledge', value])
-      popupState.acknowledged = value
-    },
-    confirm() {
-      popupCalls.push(['confirm', popupState.confirming?.id])
-      popupState.confirming = null
-      popupState.submitting = true
-    },
-  }
-  const commandUi = { popupFor() { return popup } }
-
-  const slotsService = {
-    inject(_name, fn) { return fn() },
-    register(options, component) {
-      if (!slots.has(options.name)) slots.set(options.name, [])
-      slots.get(options.name).push({ options, component })
-      return () => {}
-    },
-  }
-
-  const ctx = {
-    locale,
-    effect: fn => fn(),
-    slots: slotsService,
-    provide() {},
-    get() { return undefined },
-    inject(deps, run) {
-      const names = Array.isArray(deps) ? deps : [deps]
-      if (names.includes('theme')) return
-      if (!names.includes('commandUi')) return
-      const child = Object.assign(Object.create(ctx), {
-        commandUi, sessions, connection, remote,
-      })
-      run(child)
-    },
-  }
-
-  const mod = definition.factory(id => clientRequire(runtime.React, id))
-  mod.apply(ctx)
-
-  const settingsSlot = slots.get('settings.section')?.[0]
-  const page = settingsSlot?.component({ t: locale.bind('settings-silicon-based') })
-  const sections = page?.props?.sections
-
-  return {
-    runtime, document, localStorage, slots, commands, popup, popupCalls, sections, locale,
-    async flush() {
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
-    },
-  }
-}
-
-function all(runtime, tree, predicate) {
-  const found = []
-  runtime.walk(tree, node => { if (predicate(node)) found.push(node) })
-  return found
-}
-
-function one(runtime, tree, predicate, label = 'node') {
-  const found = all(runtime, tree, predicate)
-  assert.equal(found.length, 1, `expected one ${label}, got ${found.length}`)
-  return found[0]
-}
-
-function permissionUi(client, { selection = { currentValue: 'workspace-write' }, locked = false } = {}) {
-  const registration = client.slots.get('conversation.input.permission')?.[0]
-  assert.ok(registration, 'permission slot was shadowed')
-  const injected = registration.options.inject('s1')
-  const props = {
-    locked,
-    select: injected.select,
-    t: client.locale.bind('permission.access'),
-    usePermissionCatalog: selector => selector(injected.hooks.permissionCatalog.getSnapshot()),
-    useProjection: key => key === 'permissions' ? selection : undefined,
-    useDocumentPortal: () => 'portal',
-  }
-  function render() {
-    return client.runtime.render(registration.component, props)
-  }
-  return { render }
-}
-
-test('needsPermissionConfirmation preserves Full access and only skips opted-in Auto review', () => {
-  assert.equal(needsPermissionConfirmation(AUTO_REVIEW_PRESET, false), true)
-  assert.equal(needsPermissionConfirmation(AUTO_REVIEW_PRESET, true), false)
-  assert.equal(needsPermissionConfirmation(FULL_ACCESS_PRESET, true), true)
-  assert.equal(needsPermissionConfirmation('workspace-write', true), false)
-})
-
-test('advanceAutoReviewConfirmation acknowledges and confirms only the Auto review slash gate', () => {
-  function popup(confirming, acknowledged = false) {
-    let state = {
-      open: true, command: 'permission', status: 'ready', options: [], search: '', searchLabels: null,
-      active: 0, submitting: false, confirming: confirming === null ? null : { id: confirming },
-      acknowledged, error: null,
-    }
-    const calls = []
-    return {
-      calls,
-      state: { getSnapshot: () => state },
-      acknowledge(value) { calls.push(['acknowledge', value]); state = { ...state, acknowledged: value } },
-      confirm() {
-        calls.push(['confirm', state.confirming?.id])
-        state = { ...state, confirming: null, submitting: true }
-      },
-    }
-  }
-
-  const auto = popup(AUTO_REVIEW_PRESET)
-  assert.equal(advanceAutoReviewConfirmation(auto), true)
-  assert.deepEqual(auto.calls, [['acknowledge', true], ['confirm', AUTO_REVIEW_PRESET]])
-
-  const already = popup(AUTO_REVIEW_PRESET, true)
-  assert.equal(advanceAutoReviewConfirmation(already), true)
-  assert.deepEqual(already.calls, [['confirm', AUTO_REVIEW_PRESET]])
-
-  const full = popup(FULL_ACCESS_PRESET)
-  assert.equal(advanceAutoReviewConfirmation(full), false)
-  assert.deepEqual(full.calls, [])
-
-  const idle = popup(null)
-  assert.equal(advanceAutoReviewConfirmation(idle), false)
-  assert.deepEqual(idle.calls, [])
-})
-
-test('自动审查偏好默认关闭，设置行可写入并反映到共享偏好', async () => {
-  const client = createClient()
-  await client.flush()
-  const panels = client.sections.getSnapshot()
-  const panel = panels.find(item => item.id === 'settings-silicon-based-auto-review')
-  assert.ok(panel, 'auto-review setting panel is registered')
-  assert.equal(panel.order, 40)
-  assert.equal(panel.title(), '自动审查')
-  assert.equal(panel.rows.length, 1)
-  const row = panel.rows[0]
-  assert.equal(row.field, 'skipAutoReviewConfirmation')
-  assert.equal(row.label(), '关闭[自动审查]确认弹窗')
-  assert.equal(row.hint(), '仅跳过自动审查模式的确认；完全权限模式始终需要确认。')
-  assert.equal(panel.store.getSnapshot().skipAutoReviewConfirmation, false)
-
-  row.onChange(true)
-  assert.equal(panel.store.getSnapshot().skipAutoReviewConfirmation, true)
-  assert.equal(client.localStorage.get(PREFERENCE_KEY), 'true')
-
-  row.onChange(false)
-  assert.equal(panel.store.getSnapshot().skipAutoReviewConfirmation, false)
-})
-
-test('「关闭[自动审查]确认弹窗」关闭时，composer 选择自动审查仍显示风险确认', async () => {
-  const client = createClient()
-  await client.flush()
-  const ui = permissionUi(client)
-  let tree = ui.render()
-  const trigger = one(client.runtime, tree, node => node.props?.['aria-haspopup'] === 'menu', 'trigger')
-  assert.equal(trigger.props['aria-expanded'], false)
-  trigger.props.onClick()
-  tree = ui.render()
-  const items = all(client.runtime, tree, node => node.props?.role === 'menuitemradio')
-  assert.equal(items.length, 4)
-  assert.equal(client.runtime.textOf(items[3]).replace(/\s/g, ''), 'AutoreviewEXP')
-  items[3].props.onClick()
-  tree = ui.render()
-
-  const confirmation = all(client.runtime, tree, node => typeof node.type === 'function'
-    && node.props?.title === ACCESS_DICTIONARY['auto.confirm.title'])
-  assert.equal(confirmation.length, 1)
-  assert.equal(confirmation[0].type, primitivesStub.RiskConfirmation)
-  assert.equal(confirmation[0].props.open, true)
-  assert.equal(confirmation[0].props.acknowledged, false)
-  assert.equal(confirmation[0].props.confirmLabel, ACCESS_DICTIONARY['auto.confirm.enable'])
-  assert.equal(confirmation[0].props.Portal, undefined, '官方 RiskConfirmation 自己负责 Modal/Portal，不接收自绘容器 props')
-  assert.equal(all(client.runtime, tree, node => node.props?.role === 'dialog' || node.props?.className === 'sbc-perm-dialog').length, 0)
-  assert.deepEqual(client.commands, [])
-
-  confirmation[0].props.onAcknowledgedChange(true)
-  tree = ui.render()
-  const next = all(client.runtime, tree, node => typeof node.type === 'function'
-    && node.props?.title === ACCESS_DICTIONARY['auto.confirm.title'])[0]
-  next.props.onConfirm()
-  tree = ui.render()
-  assert.deepEqual(client.commands, ['/permission auto'])
-})
-
-test('风险确认复用官方 RiskConfirmation 与权限图标，props 契约与勾选状态正确', async () => {
-  const client = createClient()
-  await client.flush()
-  const ui = permissionUi(client)
-  let tree = ui.render()
-  one(client.runtime, tree, node => node.props?.['aria-haspopup'] === 'menu', 'trigger').props.onClick()
-  tree = ui.render()
-  const items = all(client.runtime, tree, node => node.props?.role === 'menuitemradio')
-  // Official icon components are rendered for menu items (no inline SVG icons).
-  const iconNames = all(client.runtime, tree, node => typeof node.type === 'function')
-    .map(node => node.type.displayName)
-  for (const expectedIcon of [
-    'PermissionIconReadOnlyRegular', 'PermissionIconWorkspaceWriteRegular',
-    'PermissionIconFullAccessRegular', 'PermissionIconAutoReviewRegular',
-    'IconCheckOutlineRegular', 'IconChevronDownOutlineRegular',
-  ]) {
-    assert.ok(iconNames.includes(expectedIcon), `uses official ${expectedIcon}`)
-  }
-  assert.equal(all(client.runtime, tree, node => node.type === 'svg').length, 0, '菜单权限/勾选/箭头全部来自官方图标组件')
-  items[3].props.onClick()
-  tree = ui.render()
-  const confirmation = all(client.runtime, tree, node => node.type === primitivesStub.RiskConfirmation)[0]
-  assert.ok(confirmation, 'renders the official RiskConfirmation element directly')
-
-  const p = confirmation.props
-  assert.equal(p.open, true)
-  assert.equal(p.title, ACCESS_DICTIONARY['auto.confirm.title'])
-  assert.equal(p.description, ACCESS_DICTIONARY['auto.confirm.description'])
-  assert.equal(p.acknowledgeLabel, ACCESS_DICTIONARY['auto.confirm.acknowledge'])
-  assert.equal(p.confirmLabel, ACCESS_DICTIONARY['auto.confirm.enable'])
-  assert.equal(p.cancelLabel, ACCESS_DICTIONARY['confirm.cancel'])
-  assert.equal(p.closeLabel, ACCESS_DICTIONARY['close'])
-  assert.equal(p.acknowledged, false)
-  assert.equal(p.disabled, false, '官方 RiskConfirmation 内部用 disabled || !acknowledged 门控确认按钮')
-  assert.equal(p.returnFocus, undefined, '不再向官方弹窗传自绘回调')
-  assert.equal(p.Portal, undefined)
-
-  // No self-drawn modal mask/dialog DOM is mounted by PermissionSelect.
-  assert.equal(all(client.runtime, tree, node => typeof node.props?.className === 'string'
-    && (node.props.className.includes('sbc-perm-dialog') || node.props.className.includes('sbc-perm-mask')
-      || node.props.className.includes('sbc-perm-modal'))).length, 0)
-  assert.equal(all(client.runtime, tree, node => node.props?.role === 'dialog').length, 0)
-
-  // Acknowledging flips props; confirming submits and closes; cancelling closes without submit.
-  p.onAcknowledgedChange(true)
-  tree = ui.render()
-  const checked = all(client.runtime, tree, node => node.type === primitivesStub.RiskConfirmation)[0]
-  assert.equal(checked.props.acknowledged, true)
-  assert.equal(checked.props.disabled, false)
-  checked.props.onCancel()
-  tree = ui.render()
-  assert.equal(all(client.runtime, tree, node => node.type === primitivesStub.RiskConfirmation).length, 0)
-  assert.deepEqual(client.commands, [])
-
-  // Cancelled confirmation reopened on Full access also uses official props.
-  items[2].props.onClick()
-  tree = ui.render()
-  const full = all(client.runtime, tree, node => node.type === primitivesStub.RiskConfirmation)[0]
-  assert.ok(full)
-  assert.equal(full.props.title, ACCESS_DICTIONARY['confirm.title'])
-
-  const css = readFileSync(new URL('../packages/settings-silicon-based/src/permission.css', import.meta.url), 'utf8')
-  assert.doesNotMatch(css, /\.sbc-perm-modal-root|\.sbc-perm-dialog|@keyframes sbc-perm-modal-enter/)
-  const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
-  assert.match(reduced, /\.sbc-perm-chevron\s*\{\s*transition: none;?\s*\}/)
-})
-
-test('「关闭[自动审查]确认弹窗」开启后，composer 直接提交自动审查且完全权限仍需确认', async () => {
-  const client = createClient({ skip: true })
-  await client.flush()
-  const ui = permissionUi(client)
-  let tree = ui.render()
-  one(client.runtime, tree, node => node.props?.['aria-haspopup'] === 'menu', 'trigger').props.onClick()
-  tree = ui.render()
-  let items = all(client.runtime, tree, node => node.props?.role === 'menuitemradio')
-  items[3].props.onClick()
-  tree = ui.render()
-  assert.equal(all(client.runtime, tree, node => typeof node.type === 'function'
-    && String(node.props?.title).includes('Auto review')).length, 0)
-  assert.deepEqual(client.commands, ['/permission auto'])
-
-  // Wait for the optimistic pick to settle before reopening the menu.
-  await client.flush()
-  tree = ui.render()
-  one(client.runtime, tree, node => node.props?.['aria-haspopup'] === 'menu', 'trigger').props.onClick()
-  tree = ui.render()
-  items = all(client.runtime, tree, node => node.props?.role === 'menuitemradio')
-  items[2].props.onClick()
-  tree = ui.render()
-  const full = all(client.runtime, tree, node => typeof node.type === 'function'
-    && node.props?.title === ACCESS_DICTIONARY['confirm.title'])
-  assert.equal(full.length, 1)
-  assert.equal(full[0].props.acknowledged, false)
-  assert.deepEqual(client.commands, ['/permission auto'])
-  full[0].props.onAcknowledgedChange(true)
-  tree = ui.render()
-  const confirm = all(client.runtime, tree, node => typeof node.type === 'function'
-    && node.props?.title === ACCESS_DICTIONARY['confirm.title'])[0]
-  confirm.props.onConfirm()
-  await client.flush()
-  assert.deepEqual(client.commands, ['/permission auto', `/permission ${FULL_ACCESS_PRESET}`])
-})
-
-test('菜单支持方向键、Home、End 和 Esc，打开时聚焦当前权限', async () => {
-  const client = createClient({ skip: true })
-  await client.flush()
-  const ui = permissionUi(client)
-  let tree = ui.render()
-  const trigger = one(client.runtime, tree, node => node.props?.['aria-haspopup'] === 'menu', 'trigger')
-  trigger.props.onClick()
-  tree = ui.render()
-  assert.equal(client.document.activeElement?.label.startsWith('Workspace Write'), true)
-
-  const menu = one(client.runtime, tree, node => node.props?.role === 'menu', 'menu')
-  const event = key => ({ key, target: client.document.activeElement, preventDefault() {}, stopPropagation() {} })
-  menu.props.onKeyDown(event('ArrowDown'))
-  assert.equal(client.document.activeElement?.label.startsWith('Full access'), true)
-  menu.props.onKeyDown(event('End'))
-  assert.equal(client.document.activeElement?.label.includes('Auto review'), true)
-  menu.props.onKeyDown(event('Home'))
-  assert.equal(client.document.activeElement?.label.startsWith('Read Only'), true)
-  menu.props.onKeyDown(event('ArrowUp'))
-  assert.equal(client.document.activeElement?.label.includes('Auto review'), true)
-
-  client.document.emit('keydown', {
-    key: 'Escape', preventDefault() {}, stopPropagation() {},
-  })
-  tree = ui.render()
-  assert.equal(all(client.runtime, tree, node => node.props?.role === 'menuitemradio').length, 0)
-  assert.equal(client.document.activeElement?.label.startsWith('Workspace Write'), true)
-})
-
-test('「关闭[自动审查]确认弹窗」开启后，/permission 自动确认自动审查，完全权限仍需确认', async () => {
-  const client = createClient({ skip: true })
-  await client.flush()
-  const overlay = client.slots.get('conversation.input.overlay')
-    ?.find(entry => entry.options.id === 'settings-silicon-based-auto-review-confirmation')
-  assert.ok(overlay, 'slash confirmation watcher is registered')
-  const injected = overlay.options.inject('s1')
-  assert.equal(injected.popup, client.popup)
-
-  Object.assign(client.popup.state.getSnapshot(), {
-    open: true, command: 'permission', confirming: { id: AUTO_REVIEW_PRESET }, acknowledged: false, submitting: false,
-  })
-  client.runtime.render(overlay.component, { popup: injected.popup })
-  assert.deepEqual(client.popupCalls, [['acknowledge', true], ['confirm', AUTO_REVIEW_PRESET]])
-  assert.equal(client.popup.state.getSnapshot().confirming, null)
-
-  const full = createClient({ skip: true })
-  await full.flush()
-  const fullOverlay = full.slots.get('conversation.input.overlay')
-    .find(entry => entry.options.id === 'settings-silicon-based-auto-review-confirmation')
-  Object.assign(full.popup.state.getSnapshot(), {
-    open: true, command: 'permission', confirming: { id: FULL_ACCESS_PRESET }, acknowledged: false, submitting: false,
-  })
-  full.runtime.render(fullOverlay.component, { popup: fullOverlay.options.inject('s1').popup })
-  assert.deepEqual(full.popupCalls, [])
-  assert.deepEqual(full.popup.state.getSnapshot().confirming, { id: FULL_ACCESS_PRESET })
-
-  const off = createClient()
-  await off.flush()
-  const offOverlay = off.slots.get('conversation.input.overlay')
-    .find(entry => entry.options.id === 'settings-silicon-based-auto-review-confirmation')
-  Object.assign(off.popup.state.getSnapshot(), {
-    open: true, command: 'permission', confirming: { id: AUTO_REVIEW_PRESET }, acknowledged: false, submitting: false,
-  })
-  off.runtime.render(offOverlay.component, { popup: offOverlay.options.inject('s1').popup })
-  assert.deepEqual(off.popupCalls, [])
-  assert.equal(off.popup.state.getSnapshot().acknowledged, false)
-})
 }
 
 {
@@ -2183,6 +1368,10 @@ test('外观子菜单 Tab 关闭而不触发 click，方向键计划不变；下
   assert.equal(appearanceKeyPlan({ key: 'Tab', shiftKey: false }), 'close')
   assert.equal(appearanceKeyPlan({ key: 'Tab', shiftKey: true }), 'close')
   assert.equal(appearanceKeyPlan({ key: 'ArrowLeft' }), 'back')
+  assert.equal(appearanceKeyPlan({ key: 'ArrowRight' }, true), 'enter')
+  assert.equal(appearanceKeyPlan({ key: 'ArrowRight' }), null)
+  assert.equal(appearanceKeyPlan({ key: 'ArrowRight', nativeEvent: { isComposing: true } }, true), null)
+  assert.equal(appearanceKeyPlan({ key: 'ArrowRight', altKey: true }, true), null)
   assert.equal(appearanceKeyPlan({ key: 'ArrowDown' }), 'walk')
   assert.equal(appearanceKeyPlan({ key: 'Enter' }), null)
   assert.equal(appearanceKeyPlan({ key: 'Tab', ctrlKey: true }), null)

@@ -1,72 +1,72 @@
 import React from 'react'
+import { IconPersonalizationOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { createHostConfig } from '../../../../shared/host-config.js'
-import { META_VERSION, createMetaStore } from './meta.js'
+import { createSharedStore } from '../shared-store.js'
+import { META_VERSION, createMetaStore, mergeWorkspaces } from './meta.js'
 import { WorkspaceEditorDialog } from './dialog.js'
-import { WorkspaceDecoratorOverlay } from './overlay.js'
-import { EDIT_PROJECT_SLOT_ID, followEditProjectDialog } from './takeover.js'
+import { WorkspaceRowDecorator } from './decorator.js'
 
 const h = React.createElement
 
-// Async wrapper over the local meta cache: set/remove return the Host sync
-// Promise so callers can await durability (or must .catch it explicitly).
-function withHostSync(local, hostConfig) {
-  function set(workspaceId, value) {
-    local.set(workspaceId, value)
-    return hostConfig.sync()
-  }
-  function remove(workspaceId) {
-    local.remove(workspaceId)
-    return hostConfig.sync()
-  }
-  return {
-    ...local,
-    set,
-    remove,
-    setPersisted: set,
-    persist: () => hostConfig.sync(),
-  }
-}
-
-/**
- * Take over the shipped "Edit workspace…" dialog (and keep sidebar appearance
- * decorations). The combined dialog edits name, folders, icon and color.
- */
+/** Add a separate appearance action alongside the native workspace editor. */
 export function installWorkspaceEditor(ctx, { t, name }) {
-  const local = createMetaStore()
+  // Host broadcasts carry a revision. An unversioned storage event could erase a pending edit.
+  const meta = createMetaStore({ listen: !globalThis.window?.__DSH_BOOT__ })
   const hostConfig = createHostConfig({
     id: 'workspace-editor',
     defaults: { version: META_VERSION, workspaces: {} },
+    mergeFields: { workspaces: mergeWorkspaces },
     onError: (error, phase) => {
       console.warn(`[settings-silicon-based] workspace-editor config ${phase} failed (${error?.code ?? 'unknown'})`)
     },
-    collect: () => local.toDocument(),
-    apply: data => local.replace(data),
+    collect: meta.toDocument,
+    apply: meta.replace,
   })
-  const metaStore = withHostSync(local, hostConfig)
   ctx.effect(() => () => {
     hostConfig.dispose()
-    local.dispose()
-  }, `${name}: workspace-editor metadata store`)
+    meta.dispose()
+  }, `${name}: workspace appearance`)
 
+  const request = createSharedStore(null)
+  const id = `${name}-workspace-appearance`
   const wt = (key, values) => t(`workspaceEditor.${key}`, values)
-  const workspaces = ctx.get('workspaces')
+  const canEdit = workspaceId => ctx.workspaces.list.getSnapshot().items.some(row => row.workspaceId === workspaceId)
+    && ctx.remoteAccess.source('workspace', workspaceId, 'workspace/rename').getSnapshot()
+
+  ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+    name: 'contextMenu.icon', key: id,
+  }, IconPersonalizationOutlineRegular))
+  ctx.effect(() => ctx.contextMenus.register({
+    id, target: 'workspace', order: 110,
+    resolve: ({ workspaceId, displayTitle }) => canEdit(workspaceId) ? [{
+      id, label: wt('menu'), icon: { key: id },
+      run() {
+        if (canEdit(workspaceId)) request.set({ workspaceId, displayTitle })
+      },
+    }] : [],
+  }), `${name}: workspace appearance menu`)
 
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: `${name}-workspace-decorator`, order: 80,
-  }, () => h(WorkspaceDecoratorOverlay, { metaStore, workspaces })))
-
-  // Shadow the shipped `workspace.edit-project` entry (priority 0) with our
-  // combined editor at priority -10. Official menu and `uiWorkspace.editProject`
-  // callers keep raising the official request store, which our `inject` reuses.
-  ctx.slots.inject('shell.overlay', () => followEditProjectDialog(ctx.slots, official => ({
-    name: 'shell.overlay',
-    id: EDIT_PROJECT_SLOT_ID,
-    priority: -10,
-    locale: official.locale,
-    inject: () => ({
-      ...official.inject(),
-      metaStore,
-      appearanceT: wt,
-    }),
-  }), props => h(WorkspaceEditorDialog, props)))
+    name: 'shell.overlay', id, order: 80, locale: name,
+  }, function WorkspaceAppearance({ useWorkspaces }) {
+    const workspaces = useWorkspaces(value => value)
+    const snapshot = React.useSyncExternalStore(meta.subscribe, meta.getSnapshot)
+    const current = React.useSyncExternalStore(request.subscribe, request.getSnapshot)
+    const close = () => { if (request.getSnapshot() === current) request.set(null) }
+    const exists = current && workspaces.items.some(row => row.workspaceId === current.workspaceId)
+    React.useEffect(() => {
+      if (current && !exists) close()
+    }, [current, exists])
+    return h(React.Fragment, null,
+      h(WorkspaceRowDecorator, { meta: snapshot, workspaces }),
+      exists && h(WorkspaceEditorDialog, {
+        key: current.workspaceId, title: current.displayTitle, t: wt, close,
+        initial: meta.get(current.workspaceId),
+        save(value) {
+          if (request.getSnapshot() !== current || !canEdit(current.workspaceId)) throw new Error('workspace unavailable')
+          meta.set(current.workspaceId, value)
+          return hostConfig.sync()
+        },
+      }))
+  }))
 }

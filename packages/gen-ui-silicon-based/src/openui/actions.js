@@ -195,11 +195,12 @@ export function createOpenUiActionHandler(callbacks = {}) {
           resetState(step.targets, step)
           results.push({ step: '@Reset', targets: step.targets })
         } else if (step.name === '@ToAssistant') {
-          fillDraft(step.message, {
+          const filled = fillDraft(step.message, {
             ...(step.context !== undefined ? { context: step.context } : {}),
             ...(step.formState !== undefined ? { formState: step.formState } : {}),
             ...(step.formName !== undefined ? { formName: step.formName } : {}),
           })
+          if (filled === false) return reject('handler-error', [{ type: step.name, reason: 'draft unavailable' }])
           results.push({ step: '@ToAssistant', drafted: true, message: step.message })
         } else if (step.name === '@OpenUrl') {
           // The callback owns the navigation details (target, noopener,
@@ -222,4 +223,3 @@ export function createOpenUiActionHandler(callbacks = {}) {
     validate: validateOpenUiAction,
   })
 }
-

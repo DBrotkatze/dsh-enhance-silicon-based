@@ -74,7 +74,6 @@ import { openUiDataRenderers } from '../packages/gen-ui-silicon-based/src/openui
 import { openUiDrawingRenderers } from '../packages/gen-ui-silicon-based/src/openui/drawing-renderers.js'
 import { createDiagramStore, estimateSize } from '../packages/gen-ui-silicon-based/src/diagram-store.js'
 import { download, pngSize } from '../packages/gen-ui-silicon-based/src/export.js'
-import { createPanelRegistry } from '../packages/settings-silicon-based/src/registry.js'
 import { apply, Config, inject } from '../packages/gen-ui-silicon-based/index.js'
 import {
   createLayouter, estimateTokens, HEADER, LAYOUT_SYSTEM_PROMPT, layoutControls, layoutMessage, replyTag, route,
@@ -353,6 +352,12 @@ test('Image 只有用户点击后才渲染外部资源', () => {
   assert.ok(img)
   assert.equal(img.props.src, 'https://cdn.example.com/photo.png')
   assert.equal(img.props.referrerPolicy, 'no-referrer')
+  // A streaming edit must not render even one frame with an unapproved URL.
+  for (const src of ['https://elsewhere.example/path', img.props.src]) {
+    const next = fake.render(data.openUiDataRenderers.Image, { props: { src } }, image.instance)
+    assert.equal(fake.collect(next.output).some(node => node.type === 'img'), false)
+    assert.ok(fake.collect(next.output).some(node => node.props?.children === 'Load image'))
+  }
   fake.cleanup(image.instance)
 })
 
@@ -542,6 +547,59 @@ test('Chart 生成受控 G2 规格并通过 g-svg 挂载，含明暗主题与清
   })
   assert.equal(cancelled, null)
   assert.equal(constructed.length, 2)
+})
+
+test('Chart 初始化失败、异步失败和渲染期间卸载都只销毁一次并移除监听', async () => {
+  const { model } = validateChartProps({ type: 'bar', data: [{ q: 'Q1', n: 1 }] })
+  for (const stage of ['options', 'render', 'reject', 'cancel']) {
+    let destroyed = 0, cancelled = false
+    const listeners = new Map()
+    const container = {
+      addEventListener(name, fn) { listeners.set(name, fn) },
+      removeEventListener(name, fn) { if (listeners.get(name) === fn) listeners.delete(name) },
+    }
+    class Chart {
+      options() { if (stage === 'options') throw Error(stage) }
+      render() {
+        if (stage === 'render') throw Error(stage)
+        if (stage === 'reject') return Promise.reject(Error(stage))
+        return Promise.resolve()
+      }
+      destroy() { destroyed++ }
+    }
+    const result = createOpenUiChart(container, model, {
+      runtime: { Chart },
+      isCancelled: () => cancelled,
+      onMount(handle) {
+        assert.equal(listeners.size, 2)
+        if (stage === 'cancel') {
+          cancelled = true
+          handle.destroy()
+        }
+      },
+    })
+    if (stage === 'cancel') assert.equal(await result, null)
+    else await assert.rejects(result, { message: stage })
+    assert.equal(destroyed, 1, stage)
+    assert.equal(listeners.size, 0, stage)
+  }
+})
+
+test('Chart 数据相同时复用整张表，数据变动时刷新千行数值', () => {
+  const fake = createFakeReact()
+  const { Chart } = loadDataRenderers(fake).openUiDataRenderers
+  const props = { type: 'bar', data: Array.from({ length: 1000 }, (_, i) => ({ q: `Q${i}`, n: i })) }
+  const first = fake.render(Chart, { props })
+  const table = first.output.props.children.at(-1)
+  const next = fake.render(Chart, { props: structuredClone(props) }, first.instance)
+  assert.equal(next.output.props.children.at(-1), table)
+  props.data[999].n = 1234.567
+  const changed = fake.render(Chart, { props }, first.instance).output.props.children.at(-1)
+  assert.notEqual(changed, table)
+  const rows = fake.collect(fake.render(changed.type, changed.props).output).filter(node => node.type === 'tr')
+  assert.equal(rows.length, 1001)
+  assert.equal(rows.at(-1).props.children.at(-1).props.children, '1,234.57')
+  fake.cleanup(first.instance)
 })
 
 test('Chart 渲染可访问名称、文本表格等价数据与安全回退', () => {
@@ -2483,6 +2541,7 @@ test('排版结果只在全部 openui 程序完整可用时接受', () => {
 test('已有可渲染 OpenUI 的回复不再触发手动排版，无效 OpenUI 仍保留修复入口', () => {
   assert.equal(hasRenderedOpenUi('普通 Markdown 回复'), false)
   assert.equal(hasRenderedOpenUi('```openui\nroot = Col([Title("Hi")])\n```'), true)
+  assert.equal(hasRenderedOpenUi('~~~OpenUI\nroot = Col([Title("Hi")])\n~~~'), true)
   assert.equal(hasRenderedOpenUi('```openui\nroot = Col([Unknown("x")])\n```'), false)
   assert.equal(hasRenderedOpenUi('```mermaid\ngraph LR\n```'), false)
   assert.equal(hasRenderedOpenUi(null), false)
@@ -3198,17 +3257,19 @@ test('原文切换返回 props.children 且再次点击恢复渲染视图', () =
   assert.ok(!fake.find(first.output, (node) => node.type === 'style'))
 })
 
-test('@ToAssistant 填入草稿成功后显示自动消失的 Toast，填入失败不显示', () => {
+test('@ToAssistant 成功时显示短暂提示，草稿被拒绝时报告失败', () => {
   const fake = createFakeReact()
   const fence = bundledFence(fake.react)
   fence.configureOpenUiControls(testControls(fake.react))
   const native = { native: true }
   const drafts = []
+  const notices = []
   let accepted = true
   const boundary = fence.OpenUiFence({
     code: 'root = Col([Button("Ask")])',
     children: native,
     fillDraft: (text) => { drafts.push(text); return accepted },
+    notify: (...args) => notices.push(args),
     t: (key) => `<${key}>`,
   })
   const block = new boundary.type(boundary.props).render()
@@ -3234,6 +3295,7 @@ test('@ToAssistant 填入草稿成功后显示自动消失的 Toast，填入失�
   rejectedButton.props.onAction({ type: 'continue_conversation', message: 'Again' })
   const fourth = fake.render(block.type, block.props, first.instance)
   assert.equal(fake.find(fourth.output, isToast), null)
+  assert.deepEqual(notices, [['error', '<actionRejected>']])
 })
 
 test('错误边界只替换当前块，Renderer 运行错误回退原生 children', () => {
@@ -3335,6 +3397,43 @@ test('手动排版入口按开关与消息渲染，排版视图按回合显示�
   } finally {
     realFence.layoutStore.clear()
   }
+})
+
+test('关闭排版时不读取事件窗口，缺失的消息一旦到达就解除订阅，切换消息时不复用旧正文', () => {
+  const fake = createFakeReact()
+  const fence = bundledFence(fake.react)
+  const entries = [], listeners = new Set()
+  let reads = 0, updates = 0
+  const props = {
+    sessionId: 's1', messageId: 'm1', useEnabled: () => false,
+    eventSource: {
+      getSnapshot() { reads++; return { entries } },
+      subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
+    },
+  }
+  const { output, instance } = fake.render(fence.LayoutAction, props)
+  assert.equal(output, null)
+  instance.subscriptions[0](() => {})()
+  assert.equal(reads, 0)
+  assert.equal(listeners.size, 0)
+  props.useEnabled = () => true
+  assert.equal(fake.render(fence.LayoutAction, props, instance).output, null)
+  const off = instance.subscriptions[0](() => { updates++ })
+  assert.equal(listeners.size, 1)
+  for (const id of ['m2', 'm1']) {
+    entries.push({ type: 'event', event: { type: 'assistant/message', data: {
+      turn: 1, message: { id, content: [{ type: 'text', text: id }] },
+    } } })
+    for (const notify of listeners) notify()
+    assert.equal(updates, id === 'm1' ? 1 : 0)
+  }
+  assert.equal(listeners.size, 0)
+  off()
+  for (const messageId of ['m1', 'm2']) {
+    const row = fake.render(fence.LayoutAction, { ...props, messageId }, instance)
+    assert.equal(row.output.props.message.text, messageId)
+  }
+  fake.cleanup(instance)
 })
 
 test('已激活的排版按钮点击后切换本条回复原文视图，而不是再次发起排版', () => {
@@ -3772,12 +3871,17 @@ test('真实 main.js apply 集成：fillDraft 拼接表单字段、保持单参�
 
   const slotEntries = []
   const effectCleanups = []
-  let draft = ''
-  const setDraftCalls = []
+  const binding = { sessionId: 'session-1' }
+  let retained = binding
+  let editable = true
+  let result = 'applied'
+  const draftRequests = []
+  const replacements = []
   const notifyCalls = []
   const input = {
-    state: { getSnapshot: () => ({ draft }) },
-    setDraft(next) { setDraftCalls.push(next); draft = next },
+    state: { getSnapshot: () => ({ draft: '  @notes.md\n' }) },
+    setDraft(text) { replacements.push(text) },
+    canInsertReferences: () => editable,
     notify(...args) { notifyCalls.push(args) },
   }
   let subscribeCalls = 0
@@ -3799,8 +3903,15 @@ test('真实 main.js apply 集成：fillDraft 拼接表单字段、保持单参�
       inject(_slot, fn) { fn() },
       register(options, component) { slotEntries.push({ options, component }); return () => {} },
     },
-    sessions: { scope: (id) => id, binding: () => null },
-    conversation: { input: { for: () => input } },
+    sessions: { scope: (id) => id, binding: (id) => id === binding.sessionId ? retained : undefined },
+    conversation: { input: {
+      for: () => input,
+      requestDraftInitialization(target, options) {
+        if (target !== retained) throw new Error('released binding')
+        draftRequests.push({ ...options })
+        return result
+      },
+    } },
     modelDirectories: { directoryFor: () => ({ store: { getSnapshot: () => ({}) }, load: async () => {} }) },
   })
 
@@ -3823,17 +3934,16 @@ test('真实 main.js apply 集成：fillDraft 拼接表单字段、保持单参�
   // Single-argument turnTail contract from clients.mjs.
   const tailFill = tailEntry.options.inject('session-1').fillDraft
   assert.equal(tailFill('请继续'), true)
-  assert.equal(draft, '请继续')
-  assert.equal(setDraftCalls.at(-1), '请继续')
+  assert.deepEqual(replacements, [], '整段改写会移除文件引用和引用块')
+  assert.deepEqual(draftRequests, [{ prompt: '请继续', whenDraftExists: 'append' }])
   assert.equal(notifyCalls.length, 0)
 
-  // Single-argument with empty meta and pre-existing draft.
+  // Only the suffix goes to DSH. It owns the existing text, references and quotes.
   assert.equal(tailFill('再补充', { formState: {}, formName: 'form' }), true)
-  assert.equal(setDraftCalls.at(-1), '请继续\n再补充')
+  assert.deepEqual(draftRequests.at(-1), { prompt: '再补充', whenDraftExists: 'append' })
 
   // @ToAssistant meta carries getFormPayload(formName) nested formState.
   const fenceFill = fenceEntry.options.inject('session-1').fillDraft
-  draft = ''
   assert.equal(fenceFill('我确认提交', {
     formName: 'contact',
     formState: {
@@ -3844,9 +3954,26 @@ test('真实 main.js apply 集成：fillDraft 拼接表单字段、保持单参�
       $other: 'ignored',
     },
   }), true)
-  assert.equal(setDraftCalls.at(-1), '我确认提交\nemail: a@b.c\ntopic: 咨询')
+  assert.deepEqual(draftRequests.at(-1), { prompt: '我确认提交\nemail: a@b.c\ntopic: 咨询', whenDraftExists: 'append' })
   assert.equal(notifyCalls.length, 0)
   assert.equal(fenceFill(''), false)
+
+  editable = false
+  assert.equal(fenceFill('不可编辑'), false)
+  assert.equal(draftRequests.length, 3)
+  editable = true
+  result = 'blocked'
+  assert.equal(tailFill('提交中'), false)
+  result = 'preserved'
+  assert.equal(fenceFill('保留原草稿'), false)
+  assert.equal(draftRequests.length, 5)
+  result = 'applied'
+  retained = { ...binding }
+  assert.equal(fenceFill('旧回调不能写到同 ID 的新会话'), false)
+  assert.equal(draftRequests.length, 5)
+  assert.equal(fenceEntry.options.inject('session-1').fillDraft('新会话'), true)
+  assert.equal(draftRequests.length, 6)
+  assert.deepEqual(replacements, [])
 
   // Stable subscribe reference bound to form across useEnabled calls.
   const useEnabled = slotEntries.find(({ options }) => options.name === 'conversation.chat.assistant-actions')
@@ -5026,9 +5153,12 @@ test('SVG 复用原图，PNG 以 data URL 传递中文和 foreignObject，失败
 // Mermaid 设置
 {
 const source = buildSync({
-  entryPoints: [fileURLToPath(new URL('../packages/gen-ui-silicon-based/src/settings.js', import.meta.url))],
+  stdin: {
+    resolveDir: fileURLToPath(new URL('../packages/gen-ui-silicon-based/src/', import.meta.url)),
+    contents: `export * from './settings.js'; export { PluginSettings } from './plugin-settings.js'`,
+  },
   bundle: true, write: false, format: 'iife', globalName: 'settings',
-  external: ['react'], loader: { '.css': 'text' },
+  external: ['react', PRIMITIVES_ID], loader: { '.css': 'text', '.svg': 'dataurl' },
 }).outputFiles[0].text
 const name = 'gen-ui-silicon-based'
 const key = 'dsh.silicon-based.gen-ui.settings'
@@ -5063,38 +5193,28 @@ function fixture(raw, { boot = false, fetch } = {}) {
   let subscribe
   const react = {
     createElement: (type, props, ...children) => ({ type, props, children }),
+    useCallback: fn => fn,
     useSyncExternalStore(connect, read) { subscribe = connect; return read() },
   }
-  const sandbox = { window, require: () => react }
+  const sandbox = { window, require: id => id === PRIMITIVES_ID ? primitivesStub : react }
   if (fetch) sandbox.fetch = fetch
   const api = vm.runInNewContext(`${source}\nsettings`, sandbox)
-  const sections = createPanelRegistry()
-  let language = 'zh'
-  function mount() {
-    let remove
-    api.registerSettings({
-      configForms: { get(id) { assert.equal(id, name); return {} } },
-      locale: { bind(id) { assert.equal(id, name); return k => api.settingsLocales[language][k] } },
-      inject([service], apply) {
-        assert.equal(service, 'siliconSettings')
-        apply({
-          siliconSettings: {
-            registerTab: sections.register,
-            registerGeneralSection() { assert.fail('生成式 UI 应注册独立标签页') },
-          },
-          effect(run) { remove = run() },
-        })
-      },
-    }, name)
-    return remove
-  }
+  const dispose = api.connectPreferences()
   function controls(locale = 'zh') {
-    language = locale
-    const { rows, store } = sections.getSnapshot()[0]
-    return rows.map(row => ({ label: row.label(), value: store.getSnapshot()[row.field], onChange: row.onChange }))
+    const page = api.PluginSettings({
+      form: { getSnapshot: () => ({ status: 'ready', writable: true, value: { enabled: true } }) },
+      preferences: api.preferences, setPreference: api.setPreference, t: key => api.settingsLocales[locale][key],
+    })
+    const [, enabled, ...rows] = page.children
+    assert.equal(enabled.children[1].props.label, api.settingsLocales[locale]['settings.enabled'])
+    return rows.map(row => {
+      const control = row.props['data-control'] === 'model' ? row.children[1].children[0] : row.children[1]
+      const { value, checked, onChange } = control.props
+      return { label: row.children[0].children[0].children[0], value: checked ?? value, onChange }
+    })
   }
   return {
-    ...api, controls, mount, sections, handlers, storage, writes, reads,
+    ...api, controls, dispose, handlers, storage, writes, reads,
     subscribe: fn => subscribe(fn),
     change(id, value) {
       if (id === null) current = undefined
@@ -5149,30 +5269,15 @@ test('Mermaid 独立运行时提供稳定默认值，对损坏和部分无效的
   }
 })
 
-test('独立标签页六项设置支持双语，更新可持久化并同步给图表，卸载清理注册', () => {
+test('插件页六项设置支持双语，更新可持久化并同步给图表', () => {
   const f = fixture()
-  const remove = f.mount()
-  const [section] = f.sections.getSnapshot()
-  assert.equal(section.id, name)
-  assert.equal(section.title(), '生成式 UI')
-  assert.deepEqual(section.switches.map(switchRow => switchRow.field), ['enabled'])
-  assert.equal(section.switches[0].label(), 'OpenUI 自动排版')
-  f.controls('en')
-  assert.equal(section.switches[0].label(), 'OpenUI automatic layout')
-  f.controls('zh')
   assert.deepEqual(Object.keys(f.settingsLocales.zh).sort(), Object.keys(f.settingsLocales.en).sort())
   for (const locale of ['zh', 'en']) {
     assert.deepEqual(f.controls(locale).map(row => row.label),
       Object.keys(defaults).map(field => f.settingsLocales[locale][`settings.${field}`]))
   }
-  f.controls('zh')
-  const modelRow = section.rows.find(row => row.field === 'model')
-  assert.equal(modelRow.control, 'model')
-  assert.equal(modelRow.options, undefined)
-  assert.equal(modelRow.hint(), f.settingsLocales.zh['settings.modelHint'])
-  assert.equal(section.rows.find(row => row.field === 'theme').hint, undefined)
   const changes = []
-  const stop = section.store.subscribe(() => changes.push(f.useSettings()))
+  const stop = f.preferences.subscribe(() => changes.push(f.useSettings()))
   const [view, theme, fit, toolbar, preview, model] = f.controls()
   view.onChange('source')
   theme.onChange('light')
@@ -5190,8 +5295,7 @@ test('独立标签页六项设置支持双语，更新可持久化并同步给�
   model.onChange(null)
   assert.deepEqual(JSON.parse(f.storage.raw), { ...expected, model: null })
   stop()
-  remove()
-  assert.deepEqual(f.sections.getSnapshot(), [])
+  f.dispose()
 })
 
 test('多图共用单个 storage 监听器，其他窗口更改或清空后刷新快照', () => {
@@ -5221,7 +5325,6 @@ test('存储拒绝读写时保留内存偏好，恢复后下一次更新保存�
   const f = fixture()
   const { getItem, setItem } = f.storage
   f.storage.getItem = f.storage.setItem = () => { throw new Error('blocked') }
-  f.mount()
   f.controls()[2].onChange(false)
   Object.assign(f.storage, { getItem, setItem })
   assert.equal(f.useSettings().fit, false)
@@ -5238,7 +5341,6 @@ test('Host 偏好：启动时读取 Host 文件并覆盖本地缓存，默认不
   assert.deepEqual({ ...f.useSettings() }, { ...defaults, view: 'source', theme: 'light', fit: false, toolbar: false, preview: false })
   assert.deepEqual(host.requests, [['GET', name]])
   assert.deepEqual(JSON.parse(f.storage.raw), { ...defaults, view: 'source', theme: 'light', fit: false, toolbar: false, preview: false })
-  f.mount()
   f.controls()[2].onChange(true)
   await flush()
   assert.deepEqual(host.requests, [['GET', name], ['POST', name]])
@@ -5261,10 +5363,9 @@ test('model 非空时连续 getSnapshot 引用恒等，深相等更新/Host 数�
   assert.equal(f.useSettings(), first)
   assert.equal(first.model, f.useSettings().model)
 
-  const remove = f.mount()
   let notified = 0
   const stop = f.subscribe(() => { notified += 1 })
-  const modelRow = f.sections.getSnapshot()[0].rows.find(row => row.field === 'model')
+  const modelRow = f.controls().at(-1)
   modelRow.onChange({ provider: 'provider-a', model: 'model-b' })
   assert.equal(notified, 0)
   assert.equal(f.writes.length, 0)
@@ -5275,7 +5376,7 @@ test('model 非空时连续 getSnapshot 引用恒等，深相等更新/Host 数�
   assert.equal(notified, 0)
   assert.equal(f.useSettings(), first)
   stop()
-  remove()
+  f.dispose()
 
   // Host init applyHostSettings with deep-equal data must not rewrite cache or replace snapshot.
   const host = hostFiles({ [name]: { ...defaults, model: { provider: 'provider-a', model: 'model-b' } } })
@@ -5297,7 +5398,6 @@ test('genUiHostConfig.sync() 后端写入失败被捕获，不产生 unhandled r
     }
     const f = fixture(undefined, { boot: true, fetch: fetchImpl })
     await flush()
-    f.mount()
     f.controls()[0].onChange('source')
     await flush()
     await new Promise(resolve => setTimeout(resolve, 20))

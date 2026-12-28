@@ -71,12 +71,13 @@
   font-weight: 400;
 }
 
-.sbc-row[data-control='choice'] { gap: 8px; line-height: 22px; }
+.sbc-row[data-control='choice'] { flex-wrap: wrap; gap: 8px; line-height: 22px; }
 .sbc-row[data-control='model'] { flex-wrap: wrap; gap: 8px; line-height: 22px; }
 .sbc-row[data-control='number'] { flex-wrap: wrap; gap: 8px; line-height: 22px; }
 .sbc-text { min-width: 0; overflow-wrap: anywhere; }
 .sbc-text [role='alert'] { margin-top: 4px; font-size: 12px; color: var(--dsw-alias-state-error-primary); }
-.sbc-row[data-control='choice'] .sbc-text { flex: 1; min-width: 0; padding-inline-end: 48px; }
+.sbc-row[data-control='choice'] .sbc-text { flex: 1 1 min-content; min-width: 0; padding-inline-end: 48px; }
+.sbc-row[data-control='choice'] > :last-child { min-width: 0; max-width: 100%; margin-inline-start: auto; }
 .sbc-row[data-control='model'] .sbc-text { flex: 1 1 180px; padding-inline-end: 24px; }
 .sbc-row[data-control='number'] .sbc-text { flex: 1 1 180px; padding-inline-end: 24px; }
 .sbc-model-field { flex: 1 1 220px; min-width: 0; max-width: 100%; display: flex; justify-content: flex-end; }

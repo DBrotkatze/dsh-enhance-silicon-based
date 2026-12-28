@@ -1,4 +1,5 @@
 import React from 'react'
+import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { MODEL_LOGOS } from './logos.js'
 
 const h = React.createElement
@@ -49,7 +50,7 @@ const MODEL_LOGO_RULES = [
  * Pick the brand mark for one model.
  * @param {string} name - the display name the row shows.
  * @param {string} id - the provider-owned model id.
- * @param {{id: string, displayName: string}} group - the provider for opaque model aliases.
+ * @param {{id: string, name: string}} group - the provider for opaque model aliases.
  * @returns {{viewBox: string, color: string | null, paths: string[]} | null} the mark, or null when nothing matches.
  */
 function matchModelLogo(name, id, group) {
@@ -60,39 +61,17 @@ function matchModelLogo(name, id, group) {
     const logo = MODEL_LOGOS[slug]
     if (logo !== undefined) return logo
   }
-  return STEP_BRAND.test(group?.id?.trim()) || STEP_BRAND.test(group?.displayName?.trim())
+  return STEP_BRAND.test(group?.id?.trim()) || STEP_BRAND.test(group?.name?.trim())
     ? MODEL_LOGOS.stepfun : null
 }
 
-/** The mark drawn for a model no brand rule recognises. */
-export function PlaceholderLogo() {
-  return h(
-    'svg',
-    { viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-    h('rect', {
-      x: 2.2, y: 2.2, width: 11.6, height: 11.6, rx: 3.4,
-      stroke: 'currentColor', strokeWidth: 1.2, opacity: 0.5,
-    }),
-    h('circle', { cx: 8, cy: 8, r: 2.1, fill: 'currentColor', opacity: 0.5 }),
-  )
-}
-
-/**
- * One row's leading mark: the matched brand, or the neutral placeholder.
- * @param {{name: string, id: string}} model - the row's model.
- * @param {{id: string, displayName: string}} group - the row's provider.
- * @returns the mark element.
- */
+// Native model labels render outside the settings picker's stylesheet.
 export function ModelLogo({ model, group }) {
   const logo = matchModelLogo(model.name, model.id, group)
-  if (logo === null) return h('span', { className: 'lmp-logo', 'data-generic': '' }, h(PlaceholderLogo))
-  return h(
-    'span',
-    { className: 'lmp-logo', style: logo.color === null ? undefined : { color: logo.color } },
-    h(
-      'svg',
-      { viewBox: logo.viewBox, fill: 'currentColor', 'aria-hidden': true },
-      logo.paths.map((d, index) => h('path', { key: index, d })),
-    ),
-  )
+  return h('span', {
+    className: 'lmp-logo', 'aria-hidden': true, 'data-generic': logo ? undefined : '',
+    style: { display: 'inline-flex', flex: 'none', color: logo ? logo.color : 'var(--dsw-alias-label-tertiary)' },
+  }, logo ? h('svg', {
+    width: 16, height: 16, viewBox: logo.viewBox, fill: 'currentColor', 'aria-hidden': true,
+  }, logo.paths.map((d, index) => h('path', { key: index, d }))) : h(IconDataOutlineRegular, { size: 16 }))
 }

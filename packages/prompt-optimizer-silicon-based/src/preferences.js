@@ -1,4 +1,3 @@
-import { createHostConfig } from '../../../shared/host-config.js'
 import {
   CONTEXT_MAX_CHARS_DEFAULT, CONTEXT_MAX_CHARS_MAX, CONTEXT_MAX_CHARS_MIN,
   CONTEXT_TURNS_DEFAULT, CONTEXT_TURNS_MAX, CONTEXT_TURNS_MIN,
@@ -106,27 +105,30 @@ export function createPreferences(storage = () => globalThis.window?.localStorag
     target.removeItem(LEGACY_MODEL_KEY)
   }
 
-  function commit(next) {
-    const previous = snapshot
-    if (!samePreferences(previous, next)) snapshot = next
+  function getSnapshot() {
+    // No settings panel may be mounted to observe edits from another window.
+    if (!listeners.size && !memoryOnly) restore()
+    return snapshot
+  }
+
+  function commit(change) {
+    const previous = getSnapshot()
+    const next = { ...previous, ...change }
+    if (samePreferences(previous, next)) return true
+    snapshot = next
     try {
       persist(storageOrThrow(), next)
       memoryOnly = false
     } catch {
       memoryOnly = true
     }
-    if (snapshot !== previous) for (const notify of listeners) notify()
+    for (const notify of listeners) notify()
     try { Promise.resolve(onSync?.()).catch(() => {}) } catch { /* offline sync must not break local edits */ }
     return true
   }
 
   return {
-    getSnapshot() {
-      // The composer reads on demand, even when no settings panel is mounted
-      // to listen for changes made in another window.
-      if (!listeners.size && !memoryOnly) restore()
-      return snapshot
-    },
+    getSnapshot,
     subscribe(notify) {
       if (!listeners.size) {
         globalThis.window?.addEventListener?.('storage', onStorage)
@@ -142,34 +144,25 @@ export function createPreferences(storage = () => globalThis.window?.localStorag
     set(model) {
       const normalized = normalizeModel(model)
       if (normalized === undefined) return false
-      return commit({ ...snapshot, model: normalized })
+      return commit({ model: normalized })
     },
     setInjectContext(value) {
       if (typeof value !== 'boolean') return false
-      return commit({ ...snapshot, injectContext: value })
+      return commit({ injectContext: value })
     },
     setContextTurns(value) {
       const turns = validInteger(value, CONTEXT_TURNS_MIN, CONTEXT_TURNS_MAX)
       if (turns === undefined) return false
-      return commit({ ...snapshot, contextTurns: turns })
+      return commit({ contextTurns: turns })
     },
     setContextMaxChars(value) {
       const maxChars = validInteger(value, CONTEXT_MAX_CHARS_MIN, CONTEXT_MAX_CHARS_MAX)
       if (maxChars === undefined) return false
-      return commit({ ...snapshot, contextMaxChars: maxChars })
-    },
-    collect() {
-      const current = getSnapshot()
-      return {
-        model: current.model,
-        injectContext: current.injectContext,
-        contextTurns: current.contextTurns,
-        contextMaxChars: current.contextMaxChars,
-      }
+      return commit({ contextMaxChars: maxChars })
     },
     applyHost(data) {
       const next = normalizePreferences(data)
-      if (!next || samePreferences(next, snapshot)) return
+      if (!next || samePreferences(next, getSnapshot())) return
       try {
         persist(storageOrThrow(), next)
         memoryOnly = false
@@ -179,21 +172,3 @@ export function createPreferences(storage = () => globalThis.window?.localStorag
     },
   }
 }
-
-export const optimizerPreferences = createPreferences(undefined, { onSync: () => optimizerHostConfig.sync() })
-export const setOptimizerModel = model => optimizerPreferences.set(model)
-export const setInjectContext = value => optimizerPreferences.setInjectContext(value)
-export const setContextTurns = value => optimizerPreferences.setContextTurns(value)
-export const setContextMaxChars = value => optimizerPreferences.setContextMaxChars(value)
-
-const optimizerHostConfig = createHostConfig({
-  id: 'prompt-optimizer-silicon-based',
-  defaults: {
-    model: null,
-    injectContext: DEFAULT_PREFERENCES.injectContext,
-    contextTurns: DEFAULT_PREFERENCES.contextTurns,
-    contextMaxChars: DEFAULT_PREFERENCES.contextMaxChars,
-  },
-  collect: () => optimizerPreferences.collect(),
-  apply: data => optimizerPreferences.applyHost(data),
-})

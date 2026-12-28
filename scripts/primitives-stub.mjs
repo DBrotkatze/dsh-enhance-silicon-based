@@ -97,6 +97,8 @@ const known = {
   Checkbox: marker('Checkbox'),
   Menu: menu,
   MenuItemButton: marker('MenuItemButton'),
+  MenuSurface: marker('MenuSurface'),
+  MENU_TRANSITION_MS: { enter: 40, dismiss: 80, replace: 10, prepare: 20 },
   Modal: marker('Modal'),
   Tooltip: ({ children }) => children,
   Toast: marker('Toast'),

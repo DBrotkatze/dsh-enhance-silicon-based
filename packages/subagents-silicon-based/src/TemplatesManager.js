@@ -1,7 +1,9 @@
 import React from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { SubagentPicker } from './SubagentsSettings.js'
-import { routeKey } from './settings.js'
+import { Button, IconCloseOutlineRegular, Input, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { ModelPicker } from '../../../shared/model-picker/ModelPicker.js'
+import { createModelDirectory } from '../../../shared/model-catalog.js'
+import { PICKER_LABELS } from './locale.js'
+import { pickerGroups, routeKey } from './settings.js'
 import { PERMISSIONS } from './templates.js'
 import { AVATARS, DEFAULT_AVATAR_ID, resolveAvatar } from './avatars.js'
 import { ChoiceMenu } from './choice-menu.js'
@@ -15,23 +17,36 @@ function permissionLabel(t, permission) {
   return t(permission ? `perm_${permission}` : 'tplPermissionInherit')
 }
 
-const noopSubscribe = () => () => {}
+function SubagentPicker({ catalog, t, value, onChange, allowed, ...props }) {
+  const directory = React.useMemo(() => {
+    let last, cached
+    const source = {
+      ...catalog,
+      getSnapshot() {
+        const snapshot = catalog.getSnapshot()
+        if (snapshot === last) return cached
+        const groups = pickerGroups(snapshot.value?.groups ?? [], value, t('unavailableModel'), allowed)
+        cached = { ...snapshot, value: { ...snapshot.value, groups } }
+        last = snapshot
+        return cached
+      },
+    }
+    return createModelDirectory(source, {
+      readValue: () => value, onChange, errorText: () => t('pLoadFailed'),
+    })
+  }, [catalog, allowed, value, onChange, t])
+  return h('div', { className: 'sbs-model-field' }, h(ModelPicker, {
+    ...props, directory, load: directory.load, t: key => t(PICKER_LABELS[key] ?? 'pTitle'),
+    select: selection => selection === null ? directory.clear() : directory.select(selection),
+  }))
+}
 
-export function TemplatesManager({ active, store, t, controller, draftStore, ...hooks }) {
+export function TemplatesManager({ store, t, controller, draftStore, ...hooks }) {
   const state = React.useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const { allowed, modelsPending, savedDefault, defaultWritable, generation, modelRevision } =
+  const { allowed, modelsPending, savedDefault } =
     React.useSyncExternalStore(controller.store.subscribe, controller.store.getSnapshot)
-  const [localEditing, setLocalEditing] = React.useState(null)
-  const sharedEditing = React.useSyncExternalStore(
-    draftStore ? draftStore.subscribe : noopSubscribe,
-    draftStore ? draftStore.getSnapshot : () => null,
-  )
-  const editing = draftStore ? sharedEditing : localEditing
-  const setEditing = next => {
-    if (!draftStore) { setLocalEditing(next); return }
-    draftStore.set(typeof next === 'function' ? next(draftStore.getSnapshot()) : next)
-  }
-  const [savingDefault, setSavingDefault] = React.useState(false)
+  const editing = React.useSyncExternalStore(draftStore.subscribe, draftStore.getSnapshot)
+  const setEditing = draftStore.set
   const submitting = React.useRef(false)
   const [deleting, setDeleting] = React.useState(null)
   const [error, setError] = React.useState(null)
@@ -42,19 +57,19 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
   const nameInput = React.useRef(null)
   const list = React.useRef(null)
   const returnId = React.useRef(null)
-  const busy = state.saving || savingDefault
+  const busy = state.saving
   const isDefault = editing?.id === DEFAULT_ID
   const displayName = item => item.id === DEFAULT_ID && item.name === DEFAULT_NAME ? t('tplDefaultName') : item.name
   const displayDescription = item => item.id === DEFAULT_ID ? t('tplDefaultDescription') : item.description
   const modelLabel = item => {
-    const model = item.id === DEFAULT_ID ? savedDefault : item.model
+    const model = item.model ?? (item.id === DEFAULT_ID ? savedDefault : null)
     return model ? `${model.provider} · ${model.model}` : t(item.id === DEFAULT_ID ? 'defaultInherit' : 'tplModelInherit')
   }
-  const unauthorized = route => Boolean(route && allowed && !allowed.some(item => routeKey(item) === routeKey(route)))
-  const invalidModel = !isDefault && unauthorized(editing?.model)
-  const open = active && Boolean(editing)
+  const unauthorized = route => Boolean(route && allowed && !allowed.has(routeKey(route)))
+  const invalidModel = unauthorized(editing?.model)
+  const open = Boolean(editing)
   const deletingItem = state.items.find(item => item.id === deleting)
-  const confirmOpen = active && Boolean(deletingItem)
+  const confirmOpen = Boolean(deletingItem)
   React.useLayoutEffect(() => {
     if (!open) return
     const modal = dialog.current
@@ -72,29 +87,24 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
   React.useLayoutEffect(() => {
     if (open && !busy && error === 'tplDuplicate') nameInput.current?.focus()
   }, [open, busy, error])
-  React.useEffect(() => {
-    if (active) void store.load()
-    if (!active) setDeleting(null)
-  }, [active, store])
+  React.useEffect(() => { void store.load() }, [store])
   React.useEffect(() => {
     if (open && controller.catalog.getSnapshot().status === 'idle') void controller.catalog.load()
   }, [open, controller])
   React.useLayoutEffect(() => {
-    if (!active || editing || deleting || busy || returnId.current === null) return
+    if (editing || deleting || busy || returnId.current === null) return
     const buttons = [...list.current.querySelectorAll('[data-template-action]')]
     const target = buttons.find(button => button.dataset.templateAction === returnId.current) ?? buttons[0]
     target?.focus()
     returnId.current = null
-  }, [active, editing, busy, deleting])
-  if (!active) return null
+  }, [editing, busy, deleting])
 
   const startEdit = item => {
     setError(null)
     setDeleting(null)
     returnId.current = item.id ?? ''
     setEditing(item.id === DEFAULT_ID
-      ? { ...item, name: displayName(item), description: displayDescription(item), originalName: item.name,
-        model: savedDefault, modelRevision, modelChanged: false }
+      ? { ...item, name: displayName(item), description: displayDescription(item), originalName: item.name }
       : { ...item })
   }
   const dismiss = () => {
@@ -105,38 +115,35 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
   const startCreate = () => startEdit({
     name: '', description: '', systemPrompt: '', avatar: DEFAULT_AVATAR_ID, model: null, permission: null,
   })
-  const patch = delta => {
+  const patch = React.useCallback(delta => {
     if (submitting.current || store.getSnapshot().saving) return false
-    setEditing(cur => cur && { ...cur, ...delta })
+    const current = draftStore.getSnapshot()
+    if (!current) return false
+    draftStore.set({ ...current, ...delta })
     setError(null)
     return true
-  }
+  }, [draftStore, store])
+  const setModel = React.useCallback(model => patch({ model }), [patch])
 
   const save = async () => {
     if (!editing || submitting.current || store.getSnapshot().saving || invalidModel || modelsPending) return
     if (!editing.name.trim()) { setError('tplNameRequired'); nameInput.current?.focus(); return }
-    if (isDefault && editing.modelChanged && editing.modelRevision !== modelRevision) { setError('tplModelConflict'); return }
     submitting.current = true
-    if (isDefault) setSavingDefault(true)
     setError(null)
     try {
       const input = {
         name: isDefault && editing.name === t('tplDefaultName') && editing.originalName === DEFAULT_NAME ? DEFAULT_NAME : editing.name,
         systemPrompt: editing.systemPrompt, avatar: editing.avatar,
-        ...(isDefault ? {} : { model: editing.model, description: editing.description }), permission: editing.permission,
+        model: editing.model, permission: editing.permission,
+        ...(isDefault ? {} : { description: editing.description }),
       }
       if (editing.id) await store.update(editing.id, input)
       else await store.create(input)
-      if (isDefault && editing.modelChanged) {
-        const saved = await controller.saveDefault(editing.model, editing.modelRevision, generation).catch(() => false)
-        if (!saved) { setError('tplModelFailed'); return }
-      }
       setEditing(null)
     } catch (e) {
       setError(e?.code === 'duplicate-name' ? 'tplDuplicate' : 'tplSaveFailed')
     } finally {
       submitting.current = false
-      if (isDefault) setSavingDefault(false)
     }
   }
 
@@ -172,9 +179,8 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
     },
     h('header', { className: 'sbs-tpl-form-head' },
       h('h2', { className: 'sbs-heading', id: `${id}-title` }, t(editing.id ? 'tplEditTitle' : 'tplCreateTitle')),
-      h('button', { type: 'button', className: 'sbs-tpl-close', disabled: busy, onClick: dismiss, 'aria-label': t('tplClose') },
-        h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': true },
-          h('path', { d: 'M4 4l8 8M4 12l8-8', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
+      h(Button, { size: 'sm', disabled: busy, onClick: dismiss, 'aria-label': t('tplClose') },
+        h(IconCloseOutlineRegular, { size: 16 }))),
     h('div', { className: 'sbs-tpl-form' },
       h('div', { className: 'sbs-avatar-chips', role: 'group', 'aria-label': t('tplAvatar') },
         AVATARS.map(a => h('button', {
@@ -185,8 +191,8 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
           onClick: () => patch({ avatar: a.id }),
         }, h('img', { src: a.src, width: 28, height: 28, alt: '' })))),
       h('label', { className: 'sbs-label', htmlFor: `${id}-name` }, t('tplName')),
-      h('input', {
-        id: `${id}-name`, className: 'sbs-input', value: editing.name, maxLength: 64, disabled: busy,
+      h(Input, {
+        id: `${id}-name`, value: editing.name, maxLength: 64, disabled: busy,
         ref: nameInput, required: true, 'aria-invalid': invalidName || undefined,
         'aria-describedby': invalidName ? `${id}-error` : undefined,
         onChange: e => patch({ name: e.target.value }),
@@ -208,12 +214,12 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
       h('div', { className: 'sbs-toggle-row sbs-choice-row' },
         h('div', { className: 'sbs-toggle-label' },
           h('p', { className: 'sbs-label' }, t('tplModel')),
-          h('p', { className: 'sbs-hint', id: `${id}-model` }, t(isDefault ? 'defaultHint' : 'tplModelHint')),
+          h('p', { className: 'sbs-hint', id: `${id}-model` }, t('tplModelHint')),
           invalidModel && h('p', { className: 'sbs-invalid', role: 'alert' }, t('tplUnauthorized'))),
         h(SubagentPicker, {
-          ...hooks, useDocumentPortal: useDialogPortal, catalog: controller.catalog, t, allowed: isDefault ? null : allowed, value: editing.model,
-          retained: [editing.model], onChange: model => patch({ model, modelChanged: true }), unsetLabel: t(isDefault ? 'defaultInherit' : 'tplModelInherit'),
-          labelText: t('tplModel'), hintId: `${id}-model`, locked: busy || modelsPending || (isDefault && !defaultWritable),
+          ...hooks, useDocumentPortal: useDialogPortal, catalog: controller.catalog, t, allowed, value: editing.model,
+          onChange: setModel, unsetLabel: t('tplModelInherit'),
+          labelText: t('tplModel'), hintId: `${id}-model`, locked: busy || modelsPending,
         })),
       h('div', { className: 'sbs-toggle-row sbs-choice-row' },
         h('div', { className: 'sbs-toggle-label' },
@@ -229,8 +235,8 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
     h('footer', { className: 'sbs-actions' },
       error && !invalidName && h('p', { className: 'sbs-invalid', role: 'alert' }, t(error)),
       modelsPending && h('p', { className: 'sbs-notice', role: 'status' }, t('loadingSettings')),
-      h('button', { type: 'button', className: 'sbs-reset', disabled: busy, onClick: dismiss }, t('tplCancel')),
-      h('button', { type: 'button', className: 'sbs-save', disabled: busy || modelsPending || invalidModel, onClick: save },
+      h(Button, { size: 'sm', disabled: busy, onClick: dismiss }, t('tplCancel')),
+      h(Button, { type: 'button', variant: 'primary', size: 'sm', disabled: busy || modelsPending || invalidModel, onClick: save },
         busy ? t('saving') : t('save'))))
   }
 
@@ -246,16 +252,15 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
     },
     h('header', { className: 'sbs-tpl-form-head' },
       h('h2', { className: 'sbs-heading', id: `${id}-delete-title` }, t('tplDeleteTitle')),
-      h('button', { type: 'button', className: 'sbs-tpl-close', disabled: busy, onClick: dismissDelete, 'aria-label': t('tplClose') },
-        h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', 'aria-hidden': true },
-          h('path', { d: 'M4 4l8 8M4 12l8-8', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })))),
+      h(Button, { size: 'sm', disabled: busy, onClick: dismissDelete, 'aria-label': t('tplClose') },
+        h(IconCloseOutlineRegular, { size: 16 }))),
     h('div', { className: 'sbs-tpl-form' },
       h('p', { className: 'sbs-label' }, displayName(deletingItem)),
       h('p', { className: 'sbs-hint', id: `${id}-delete-warning` }, t('tplDeleteWarning'))),
     h('footer', { className: 'sbs-actions' },
       error && h('p', { className: 'sbs-invalid', role: 'alert' }, t(error)),
-      h('button', { type: 'button', className: 'sbs-reset', ref: confirmCancel, disabled: busy, onClick: dismissDelete }, t('tplCancel')),
-      h('button', { type: 'button', className: 'sbs-save sbs-delete', disabled: busy, onClick: () => remove(deletingItem) },
+      h(Button, { size: 'sm', ref: confirmCancel, disabled: busy, onClick: dismissDelete }, t('tplCancel')),
+      h(Button, { variant: 'primary', size: 'sm', disabled: busy, onClick: () => remove(deletingItem) },
         busy ? t('saving') : t('tplConfirmDelete'))))
   }
 
@@ -265,7 +270,6 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
       h(Button, { variant: 'primary', size: 'sm', 'data-template-action': '', 'aria-haspopup': 'dialog', disabled: busy, onClick: startCreate }, t('tplCreate'))),
     editor,
     confirm,
-    !editing && error && h('p', { className: 'sbs-invalid', role: 'alert' }, t(error)),
     state.status === 'loading' && state.items.length === 0
       ? h('p', { className: 'sbs-notice', role: 'status' }, t('tplLoading')) : null,
     state.status === 'error'
@@ -279,12 +283,12 @@ export function TemplatesManager({ active, store, t, controller, draftStore, ...
         h('img', { className: 'sbs-tpl-avatar', src: resolveAvatar(item.avatar), width: 32, height: 32, alt: '' }),
         h('div', { className: 'sbs-tpl-card-text' },
           h('div', { className: 'sbs-head-row' }, h('p', { className: 'sbs-label' }, displayName(item)),
-            item.id === DEFAULT_ID && h('span', { className: 'sbs-badge' }, t('tplDefaultBadge'))),
+            item.id === DEFAULT_ID && h(Tag, { tone: 'neutral' }, t('tplDefaultBadge'))),
           displayDescription(item) ? h('p', { className: 'sbs-hint' }, displayDescription(item)) : null,
           h('p', { className: 'sbs-tpl-meta' },
             `${modelLabel(item)} · ${permissionLabel(t, item.permission)}`),
           unauthorized(item.model) && h('p', { className: 'sbs-invalid' }, t('tplUnauthorized'))),
         h('div', { className: 'sbs-tpl-card-actions' },
-          h(Button, { variant: 'ghost', size: 'sm', 'data-template-action': item.id, 'aria-haspopup': 'dialog', 'aria-label': `${t('tplEdit')} ${displayName(item)}`, disabled: busy || (item.id === DEFAULT_ID && modelsPending), onClick: () => startEdit(item) }, t('tplEdit')),
+          h(Button, { variant: 'ghost', size: 'sm', 'data-template-action': item.id, 'aria-haspopup': 'dialog', 'aria-label': `${t('tplEdit')} ${displayName(item)}`, disabled: busy, onClick: () => startEdit(item) }, t('tplEdit')),
           item.id !== DEFAULT_ID && h(Button, { variant: 'ghost', size: 'sm', 'aria-haspopup': 'dialog', 'aria-label': `${t('tplDelete')} ${item.name}`, disabled: busy, onClick: () => { setError(null); returnId.current = item.id; setDeleting(item.id) } }, t('tplDelete')))))))
 }

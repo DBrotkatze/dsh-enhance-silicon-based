@@ -16,6 +16,7 @@ import vm from 'node:vm';
 import { build } from 'esbuild';
 import { createBundleOptions } from '../build-clients.mjs';
 import { clientRequire } from './primitives-stub.mjs';
+import { withRuntime } from './runtime-fixture.mjs';
 import {
   apply, name, inject, ROUTE_PATH, TOKEN_GLOBAL, TOKEN_HEADER, LIMITS,
   buildTranscript, createTextCollector, finalizeSuggestion,
@@ -536,6 +537,7 @@ async function settleAsync() {
 async function createClientEnv(options = {}) {
   const dom = createDOM();
   const { window, document, clock } = dom;
+  if (options.BroadcastChannel) window.__DSH_BOOT__ = {};
   window.localStorage._seed({
     ...(options.enabled === false ? { [PREF_KEY]: '0' } : {}),
     ...(options.debug === true ? { [DEBUG_KEY]: '1' } : {}),
@@ -595,6 +597,7 @@ async function createClientEnv(options = {}) {
     getComputedStyle: dom.getComputedStyle,
     MutationObserver: dom.MutationObserver,
     ResizeObserver: dom.ResizeObserver,
+    BroadcastChannel: options.BroadcastChannel,
     localStorage: window.localStorage,
     fetch: fetchImpl,
     AbortController,
@@ -792,6 +795,15 @@ test('mounting an idle session requests nothing', async (t) => {
   assert.equal(env.document.querySelector('[data-composer-card]').textContent.includes('接下来'), false);
 });
 
+test('unloading prediction closes its preferences channel and removes storage observation', async () => {
+  let closed = 0;
+  const env = await createClientEnv({ BroadcastChannel: class { close() { closed++; } } });
+  await env.resolve(0, { ok: true, revision: 1, data: {} });
+  await env.disposeAll();
+  assert.equal(closed, 1);
+  assert.equal(env.window._listeners.get('storage').length, 0);
+});
+
 test('a running -> idle transition predicts once after the settle delay', async (t) => {
   const env = await setup(t);
   await env.beginTurn();
@@ -807,11 +819,12 @@ test('a running -> idle transition predicts once after the settle delay', async 
   const [request] = env.requests;
   assert.equal(request.url, '/composer-predict-silicon-based/predict');
   assert.equal(request.init.method, 'POST');
+  assert.equal(request.init.priority, 'low');
   assert.equal(request.init.credentials, 'same-origin');
   assert.equal(request.init.headers['content-type'], 'application/json');
   assert.equal(request.init.headers['x-composer-predict-token'], 'test-token-123');
   assert.deepEqual(JSON.parse(request.init.body), {
-    sessionId: 'session-a', generationTrigger: 'catch_up', messages: 18,
+    sessionId: 'session-a', messages: 18,
   });
 
   await env.resolve(0, { suggestion: '  请补充错误处理。  ', model: { provider: 'p', model: 'm' } });
@@ -852,6 +865,16 @@ test('typing during the settle delay cancels the pending prediction', async (t) 
   await env.advance(500);
   assert.equal(env.requests.length, 0);
   assert.equal(env.ghost(), null);
+});
+
+test('disabling prediction removes global editor handlers and re-enabling restores them once', async (t) => {
+  const env = await setup(t, { enabled: false });
+  for (const expected of [0, 1, 0]) {
+    for (const type of ['keydown', 'beforeinput', 'compositionstart', 'submit']) {
+      assert.equal(env.window._listeners.get(type)?.length ?? 0, expected, type);
+    }
+    await env.toggle();
+  }
 });
 
 test('typing cancels an in-flight prediction and clearing the draft ignores the late response', async (t) => {
@@ -1594,6 +1617,21 @@ test('草稿含附件时视为非空：不请求预测且不显示幽灵层', as
   assert.equal(fresh.requests.length, 0);
 });
 
+test('a queued message blocks prediction and a stale Tab does not overwrite the draft', async t => {
+  let version = 1;
+  const env = await setup(t, { props: { getSessionVersion: () => version } });
+  await ready(env);
+  version++;
+  assert.equal((await env.event('keydown', { key: 'Tab' })).defaultPrevented, false);
+  assert.equal(env.inputActions.inserted.length, 0);
+  assert.equal(env.ghost(), null);
+  await env.update({ input: { draft: '', queue: [{}] } });
+  await env.finishTurn();
+  await env.update({ input: { draft: '', queue: [] } });
+  await env.advance(1000);
+  assert.equal(env.requests.length, 1);
+});
+
 test('debug overlay reports state without replacing the ghost', async (t) => {
   const env = await setup(t, { debug: true });
   await ready(env, '调试建议');
@@ -1608,7 +1646,7 @@ test('debug overlay reports state without replacing the ghost', async (t) => {
 
 // ---- Host 预测路由 ----
 {
-const user = (text) => ({ type: 'user/message', data: { content: [{ type: 'text', text }] } });
+const user = (text) => ({ type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text }] } });
 const assistant = (text) => ({ type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } });
 const ROUTE = { provider: 'test-provider', model: 'test-model' };
 const DEFAULT_EVENTS = [user('帮我实现登录功能'), assistant('登录功能已经完成。')];
@@ -1623,11 +1661,19 @@ function createHost(options = {}) {
   const calls = [];
   const lookedUp = [];
   const preparations = [];
-  const defaultPeer = options.legacy ? undefined : OWNER;
+  const events = options.events ?? DEFAULT_EVENTS;
+  const reads = [];
   const session = {
     id: 'session-1',
-    snapshotEvents: () => (Object.hasOwn(options, 'events') ? options.events : DEFAULT_EVENTS),
-    requestHeader: () => ({ config: Object.hasOwn(options, 'sessionRoute') ? options.sessionRoute : ROUTE }),
+    get seq() { return events.length; },
+    async readEvents(from, to) { reads.push([from, to]); return events.slice(from, to); },
+  };
+  const agent = {
+    session,
+    model: { current: () => Object.hasOwn(options, 'sessionRoute') ? options.sessionRoute : ROUTE },
+    status: options.agentStatus ?? 'idle',
+    inbox: { nextTurn: [], nextStep: [] },
+    ...options.agentExtras,
   };
   let handler;
   let token;
@@ -1646,27 +1692,20 @@ function createHost(options = {}) {
     agents: { get: (id) => {
       lookedUp.push(id);
       if (id !== 'session-1' || options.sessionMissing) return undefined;
-      return {
-        session,
-        ...(options.agentStatus !== undefined ? { status: options.agentStatus } : {}),
-        ...(options.agentExtras ?? {}),
-      };
+      return agent;
     } },
-    get: (service) => (service === 'agentDefaultModel' ? { currentSelection: () => options.defaultRoute } : undefined),
     llm: {
-      stream,
-      ...(options.modelInfo === undefined ? {} : {
-        async prepareCall({ provider, model, ...controls }, signal, configure) {
-          const modelInfo = options.modelInfo;
-          const selected = configure(controls, modelInfo);
-          preparations.push({ provider, model, signal, selected });
-          const config = { provider, model, ...selected };
-          if (config.reasoningEffort === undefined && modelInfo.reasoning?.defaultEffort !== undefined) {
-            config.reasoningEffort = modelInfo.reasoning.defaultEffort;
-          }
-          return { config, stream };
-        },
-      }),
+      async prepareCall({ provider, model, ...controls }, signal, configure) {
+        const modelInfo = options.modelInfo ?? {};
+        const selected = configure(controls, modelInfo);
+        preparations.push({ provider, model, signal, selected });
+        if (options.prepare) await options.prepare();
+        const config = { provider, model, ...selected };
+        if (config.reasoningEffort === undefined && modelInfo.reasoning?.defaultEffort !== undefined) {
+          config.reasoningEffort = modelInfo.reasoning.defaultEffort;
+        }
+        return { config, stream };
+      },
     },
     inject: (services, activate) => {
       assert.deepEqual(services, ['webServer']);
@@ -1679,19 +1718,13 @@ function createHost(options = {}) {
         on(event, callback) {
           assert.equal(event, 'webserver/index-inject');
           injectIndex = callback;
-          const table = indexFor(defaultPeer);
+          const table = indexFor(OWNER);
           assert.equal(table.length, 1);
           assert.equal(table[0].kind, 'global');
           assert.equal(table[0].name, TOKEN_GLOBAL);
           token = table[0].value;
         },
         webServer: {
-          ...(options.legacy ? {
-            collectIndexInjections() {},
-          } : {
-            authorize() {},
-            collectIndexInjections(peer) {},
-          }),
           register(registration) {
             routeRegistration = registration;
             handler = registration.handler;
@@ -1713,7 +1746,7 @@ function createHost(options = {}) {
 
   function begin(options = {}) {
     const { method = 'POST', auth = token, headers = {} } = options;
-    const peer = Object.hasOwn(options, 'peer') ? options.peer : defaultPeer;
+    const peer = Object.hasOwn(options, 'peer') ? options.peer : OWNER;
     const req = new PassThrough();
     req.method = method;
     req.headers = { [TOKEN_HEADER]: auth, ...headers };
@@ -1736,10 +1769,61 @@ function createHost(options = {}) {
     return pending.res;
   }
 
-  return { request, begin, calls, preparations, lookedUp, indexFor, session, cleanups, getToken: () => token, getHandler: () => handler, getRegistration: () => routeRegistration, getOptions: () => options };
+  return { request, begin, calls, preparations, reads, lookedUp, indexFor, session, cleanups, getToken: () => token, getHandler: () => handler, getRegistration: () => routeRegistration };
 }
 
 /* ------------------------------ activation ------------------------------- */
+
+test('真实 DSH 完成一轮后切换模型，预测使用新路由且不写入会话', {
+  skip: !process.versions.electron || !process.env.DSH_INSTALL_DIR, timeout: 10000,
+}, () => withRuntime(async ({ ctx, create, requireDsh, mount }) => {
+  await mount('tool-registry-native');
+  const calls = [];
+  const { LlmAdapter } = requireDsh('@deepseek-ai/dsh-llm');
+  class LocalAdapter extends LlmAdapter {
+    async *stream(options) {
+      calls.push(options);
+      const text = options.model === 'chat' ? '已完成排序。' : '再测试一下空数组。';
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      yield { type: 'text-delta', index: 0, text };
+      yield { type: 'block-end', index: 0, block: { type: 'text', text } };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    }
+  }
+  ctx.llm.registerAdapter(['local'], new LocalAdapter());
+  let endpoint;
+  ctx.provide('webServer', { register(route) { endpoint = route; return () => { endpoint = undefined; }; } });
+  const fiber = await ctx.plugin({ name, inject, apply });
+  assert.equal(fiber.state, 2);
+  assert.equal(endpoint.path, ROUTE_PATH);
+  const table = [];
+  ctx.emit('webserver/index-inject', table, OWNER);
+  const token = table.find(row => row.name === TOKEN_GLOBAL).value;
+  const handle = await create('predict', { agentOptions: { provider: 'local', model: 'chat' } });
+  const { agent } = handle;
+  agent.followup({ id: 'question', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '请实现排序。' }] });
+  await agent.whenIdle();
+  const turn = (await agent.session.readEvents()).find(event => event.type === 'turn/end');
+  assert.equal(turn?.data.reason.kind, 'completed', JSON.stringify(turn));
+  const next = { provider: 'local', model: 'other' };
+  agent.model.select(next);
+  const before = await agent.session.readEvents();
+  const req = Object.assign(new PassThrough(), { method: 'POST', headers: { [TOKEN_HEADER]: token } });
+  const res = Object.assign(new PassThrough(), { setHeader() {} });
+  const pending = endpoint.handler(req, res, OWNER);
+  req.end(JSON.stringify({ sessionId: agent.id }));
+  await pending;
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.read().toString());
+  assert.equal(body.suggestion, '再测试一下空数组。', body.reason);
+  assert.deepEqual(body.model, next);
+  assert.deepEqual(calls.map(call => call.model), ['chat', 'other']);
+  assert.match(calls[1].messages[0].content[0].text, /请实现排序。.*已完成排序。/);
+  assert.deepEqual(await agent.session.readEvents(), before);
+  await handle.dispose();
+  await fiber.dispose();
+  assert.equal(endpoint, undefined);
+}));
 
 test('activation registers one exact route and publishes a fresh capability token', () => {
   assert.equal(name, 'composer-predict-silicon-based');
@@ -1768,14 +1852,6 @@ test('Peer-aware hosts inject tokens and run predictions only for the owner', as
 
   assert.equal(host.indexFor(OWNER)[0].value, host.getToken());
   assert.equal((await host.request()).statusCode, 200);
-  assert.equal(host.calls.length, 1);
-});
-
-test('legacy single-owner hosts authorize their peerless carrier with the token', async () => {
-  const host = createHost({ legacy: true });
-  assert.equal(host.indexFor(undefined)[0].value, host.getToken());
-  assert.equal((await host.request()).statusCode, 200);
-  assert.equal((await host.request(undefined, { auth: 'wrong' })).statusCode, 401);
   assert.equal(host.calls.length, 1);
 });
 
@@ -1836,13 +1912,13 @@ test('stream failure becomes a 500 without leaking partial output', async () => 
   const host = createHost({
     stream: () => (async function* () {
       yield { type: 'text-delta', text: '半句' };
-      throw new Error('socket closed');
+      throw Object.assign(new Error('socket closed: PRIVATE'), { statusCode: 99999 });
     })(),
   });
   const response = await host.request();
   assert.equal(response.statusCode, 500);
   assert.equal(response.body.error.code, 'prediction-failed');
-  assert.match(response.body.error.message, /socket closed/);
+  assert.equal(response.body.error.message, 'prediction failed');
   assert.equal('suggestion' in response.body, false);
 });
 
@@ -1855,7 +1931,7 @@ test('a provider finish error is reported as a failed prediction', async () => {
   });
   const response = await host.request();
   assert.equal(response.statusCode, 500);
-  assert.match(response.body.error.message, /rate limited/);
+  assert.equal(response.body.error.message, 'prediction failed');
 });
 
 /* ------------------------------ request shape ----------------------------- */
@@ -1872,7 +1948,7 @@ test('calls the llm with the session model, bounded tokens, conversation prompt,
   assert.equal(call.provider, ROUTE.provider);
   assert.equal(call.model, ROUTE.model);
   assert.equal(call.maxTokens, LIMITS.outputTokens);
-  assert.equal(Object.hasOwn(call, 'reasoningEffort'), false, 'older hosts can use their adapter defaults');
+  assert.equal(Object.hasOwn(call, 'reasoningEffort'), false, 'models without reasoning keep their adapter defaults');
   assert.equal(call.sessionId, 'session-1');
   assert.ok(call.signal instanceof AbortSignal);
   assert.match(call.system, /Predict the single next message/i);
@@ -1969,27 +2045,15 @@ test('invalid or unavailable prediction models never retry with the session mode
   assert.equal(host.calls[0].provider, model.provider);
 });
 
-test('route precedence: session header, then latest valid request/header event, then default model', async () => {
+test('the current agent selection takes precedence over the previous request header', async () => {
   const direct = createHost({ sessionRoute: { provider: ' direct ', model: ' m1 ' }, events: [...DEFAULT_EVENTS, { type: 'request/header', data: { header: { config: { provider: 'event', model: 'm0' } } } }] });
   assert.equal((await direct.request()).statusCode, 200);
   assert.deepEqual({ provider: direct.calls[0].provider, model: direct.calls[0].model }, { provider: 'direct', model: 'm1' });
 
-  const fromEvents = createHost({
-    sessionRoute: null,
-    events: [
-      user('hi'),
-      { type: 'request/header', data: { header: { config: { provider: 'old', model: 'm-old' } } } },
-      { type: 'request/header', data: { header: { config: { provider: 'latest', model: 'm-new' } } } },
-      { type: 'request/header', data: { header: { config: { provider: '', model: '' } } } },
-      assistant('done'),
-    ],
-  });
-  assert.equal((await fromEvents.request()).statusCode, 200);
-  assert.deepEqual({ provider: fromEvents.calls[0].provider, model: fromEvents.calls[0].model }, { provider: 'latest', model: 'm-new' });
-
-  const fromDefault = createHost({ sessionRoute: undefined, defaultRoute: { provider: 'default-provider', model: 'default-model' } });
-  assert.equal((await fromDefault.request()).statusCode, 200);
-  assert.deepEqual({ provider: fromDefault.calls[0].provider, model: fromDefault.calls[0].model }, { provider: 'default-provider', model: 'default-model' });
+  const missing = createHost({ sessionRoute: null, events: [...DEFAULT_EVENTS, { type: 'request/header', data: { header: { config: ROUTE } } }] });
+  assert.equal((await missing.request()).statusCode, 409);
+  assert.equal(missing.calls.length, 0);
+  assert.deepEqual(missing.reads, []);
 });
 
 test('empty conversation returns no suggestion without calling the model', async () => {
@@ -2042,7 +2106,7 @@ test('transcript keeps only plain user and assistant text as JSON rows', () => {
     user('第一条问题'),
     { type: 'tool/call', data: { content: '工具输出不应出现' } },
     assistant('第一条回答'),
-    { type: 'user/message', data: { content: [{ type: 'image', data: 'xxx' }, { type: 'text', text: '带图的追问' }] } },
+    { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'image', data: 'xxx' }, { type: 'text', text: '带图的追问' }] } },
     { type: 'assistant/message', data: { message: { content: [{ type: 'reasoning', text: '思考过程' }, { type: 'text', text: '带推理的回答' }] } } },
     { type: 'assistant/message', data: { content: '纯字符串回答' } },
     { type: 'user/message', data: { message: { content: [{ type: 'text', text: '嵌套结构' }] } } },
@@ -2053,8 +2117,6 @@ test('transcript keeps only plain user and assistant text as JSON rows', () => {
     { role: 'assistant', text: '第一条回答' },
     { role: 'user', text: '带图的追问' },
     { role: 'assistant', text: '带推理的回答' },
-    { role: 'assistant', text: '纯字符串回答' },
-    { role: 'user', text: '嵌套结构' },
   ]);
   for (const excluded of ['工具输出不应出现', '思考过程', 'image']) {
     assert.equal(buildTranscript(events).includes(excluded), false);
@@ -2081,6 +2143,12 @@ test('transcript keeps the latest user goal and at most 18 newest messages insid
   const numeric = indices.filter((value) => Number.isInteger(value));
   assert.deepEqual(numeric, [...numeric].sort((a, b) => a - b));
   assert.equal(indices.at(-1), 'last');
+});
+
+test('a bounded prediction never extracts text outside the selected history', () => {
+  const old = { get type() { assert.fail('old history must not be read'); } };
+  const events = [old, user('新问题'), assistant('新回答')];
+  assert.equal(JSON.parse(buildTranscript(events, 2)).length, 2);
 });
 
 test('an explicit message limit caps the transcript rows without exceeding the character budget', () => {
@@ -2141,6 +2209,8 @@ test('collector: completed block replaces streamed deltas at the same index inst
   collector.push({ type: 'text-delta', index: 0, text: '你做什么？' });
   collector.push({ type: 'block-end', index: 0, block: { type: 'text', text: '你要我帮你做什么？' } });
   assert.equal(collector.text(), '你要我帮你做什么？');
+  collector.push({ type: 'block-end', index: 0, block: { type: 'text', text: '改写' } });
+  assert.equal(collector.length, 2);
 });
 
 test('collector: unindexed providers emit ordered blocks and indexed deltas feed unindexed block-end', () => {
@@ -2200,6 +2270,16 @@ test('exhausted token budget reports incomplete even when the partial text looks
   assert.equal(response.body.reason, 'incomplete');
 });
 
+test('a missing finish or a tool request cannot yield a partial suggestion', async () => {
+  for (const reason of [null, { kind: 'tool-calls' }]) {
+    const host = createHost({ stream: async function* () {
+      yield { type: 'text-delta', text: 'partial' };
+      if (reason) yield { type: 'finish', reason };
+    } });
+    assert.deepEqual((await host.request()).body, { suggestion: null, reason: 'incomplete' });
+  }
+});
+
 test('runaway output is abandoned as soon as it passes the early-stop bound', async () => {
   let pulled = 0;
   let closed = false;
@@ -2245,11 +2325,44 @@ test('usage and finish metadata are reported in debug', async () => {
   const response = await host.request();
   assert.equal(response.body.suggestion, '再跑一次测试。');
   assert.deepEqual(response.body.debug.usage, { inputTokens: 120, outputTokens: 8, reasoningTokens: 0 });
-  assert.equal(response.body.debug.rawText, '再跑一次测试。');
+  assert.equal('rawText' in response.body.debug, false);
   assert.equal(response.body.debug.textDeltas, 1);
 });
 
 /* ------------------------------ cancellation ------------------------------ */
+
+test('a stuck preparation is evicted at the deadline so the same cursor can be retried', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let attempts = 0;
+  const host = createHost({ prepare: () => ++attempts === 1 ? new Promise(() => {}) : undefined });
+  const pending = host.request();
+  await drainRequest();
+  t.mock.timers.tick(LIMITS.requestMs);
+  assert.equal((await pending).statusCode, 504);
+  assert.equal((await host.request()).statusCode, 200);
+  assert.equal(attempts, 2);
+  assert.equal(host.calls.length, 1);
+});
+
+test('unloading the plugin aborts pending reads and model preparations', async () => {
+  const host = createHost({ prepare: () => new Promise(() => {}) });
+  const body = host.begin();
+  const pending = host.request();
+  await drainRequest();
+  for (const dispose of host.cleanups) dispose();
+  assert.equal((await pending).statusCode, 499);
+  await body.done;
+  assert.equal(body.res.statusCode, 499);
+  assert.equal(host.preparations[0].signal.aborted, true);
+  assert.equal(host.calls.length, 0);
+});
+
+test('new activity during model preparation skips dispatch of a stale transcript', async () => {
+  const events = [...DEFAULT_EVENTS];
+  const host = createHost({ events, prepare: () => events.push(user('新任务')) });
+  assert.deepEqual((await host.request()).body, { suggestion: null, reason: 'session-changed' });
+  assert.equal(host.calls.length, 0);
+});
 
 test('a model stream that ignores cancellation is bounded by the 30 second deadline', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -2331,6 +2444,7 @@ test('两个窗口并发请求同一游标时合并为一次底层模型调用�
   assert.equal(first.body.suggestion, '合并后的建议');
   assert.deepEqual(first.body, second.body);
   assert.equal(host.calls.length, 1, '并发相同参数只调用一次模型');
+  assert.deepEqual(host.reads, [[0, 2]], '并发相同参数只读取一次会话');
 
   // Settled entry removed from pool: a later request makes a fresh call.
   const third = await host.request({ sessionId: 'session-1' });
@@ -2372,11 +2486,14 @@ test('会话运行中或收件箱有待处理输入时不做预测', async () =>
   assert.equal(running.statusCode, 200);
   assert.equal(running.body.suggestion, null);
   assert.equal(running.body.reason, 'agent-busy');
-  const hostBusy = createHost({ agentStatus: 'idle', agentExtras: { inbox: { hasPending: true } } });
-  const pendingInbox = await hostBusy.request();
-  assert.equal(pendingInbox.body.suggestion, null);
-  assert.equal(pendingInbox.body.reason, 'agent-busy');
-  assert.equal(hostBusy.calls.length, 0);
+  for (const queue of ['nextStep', 'nextTurn']) {
+    const hostBusy = createHost({ agentExtras: { inbox: { nextTurn: [], nextStep: [], [queue]: [user('排队中')] } } });
+    const pendingInbox = await hostBusy.request();
+    assert.equal(pendingInbox.body.suggestion, null);
+    assert.equal(pendingInbox.body.reason, 'agent-busy');
+    assert.deepEqual(hostBusy.reads, []);
+    assert.equal(hostBusy.calls.length, 0);
+  }
 });
 
 test('取消或客户端断开时忽略 signal 的底层生成器也通过 iterator.return 关闭', async () => {

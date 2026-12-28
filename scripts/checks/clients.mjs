@@ -87,7 +87,12 @@ for (const expected of cases) {
   const source = fs.readFileSync(path.join(ROOT, 'packages', expected.dir, 'client.js'), 'utf8')
   let definition
   const context = vm.createContext({
-    window: { __ModuleLoader__: { load(value) { definition = value } } },
+    window: {
+      __DSH_BOOT__: {}, __ModuleLoader__: { load(value) { definition = value } },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      addEventListener() {}, removeEventListener() {},
+    },
+    fetch: async () => Response.json({ ok: true, absent: true, revision: 0, data: {} }),
     setTimeout, clearTimeout, AbortController,
   })
   try {
@@ -160,6 +165,9 @@ for (const expected of cases) {
       inject(_slot, fn) { return fn() },
       register(options, component) {
         slots.push(options.name)
+        if (options.name === 'conversation.input.model') {
+          check('分栏选择器优先于内置菜单，不重复声明其子插槽', options.priority < 0 && !options.children)
+        }
         if (expected.name === 'subagents-silicon-based') {
           if (options.name === 'sidebar.panellist') {
             check('子智能体排在插件和自动化任务之间', options.id === expected.name
@@ -170,7 +178,7 @@ for (const expected of cases) {
           } else if (options.name === 'main') {
             check('子智能体入口对应独立的本地化面板', options.key === expected.name && options.locale === expected.name)
             const page = component({ t: ctx.locale.bind(expected.name), useMobile: () => true })
-            check('子智能体面板渲染移植的设置页', typeof page.type === 'function')
+            check('子智能体面板渲染模板页', typeof page.type === 'function')
           }
         }
         if (expected.name === 'settings-silicon-based') {
@@ -217,7 +225,7 @@ for (const expected of cases) {
               && typeof injected.openUrl === 'function' && typeof injected.notify === 'function')
             const filled = injected.fillDraft('请继续')
             check('填入草稿只写草稿，不触发宿主常驻提示条', filled === true
-              && inputCalls.some(([name, text]) => name === 'setDraft' && text === '请继续')
+              && inputCalls.some(([name, text]) => name === 'append' && text === '请继续')
               && inputCalls.every(([name]) => name !== 'notify'), JSON.stringify(inputCalls))
           } else if (options.key === 'mermaid') {
             genUiKeys.push(options.key)
@@ -255,38 +263,36 @@ for (const expected of cases) {
             check('生成式 UI 不注册其他 fence key', false, options.key)
           }
         }
-        if (expected.name === 'model-picker-silicon-based') {
-          if (options.name === 'conversation.input.model') {
-            // DSH 0.4 allows exactly one entry to declare a slot's child keys,
-            // and the shipped model selector already declares these; a
-            // shadowing seat must not redeclare them.
-            check('模型选择器不重复声明官方扩展子槽位（0.4 单一声明约束）',
-              options.children === undefined,
-              JSON.stringify(options.children))
-          }
-        }
         return () => {}
       },
     },
     contextMenus: { register(config) { menuIds.push(config.id); return () => {} } },
     get: () => undefined,
-    sessions: { binding: () => null, scope: (id) => id },
+    sessions: { binding: (sessionId) => ({ sessionId }), scope: (id) => id },
     conversation: {
       input: {
+        requestDraftInitialization(binding, { prompt, whenDraftExists }) {
+          if (binding.sessionId !== 'session-1') return 'blocked'
+          inputCalls.push([whenDraftExists, prompt])
+          return 'applied'
+        },
         for: () => ({
           state: { getSnapshot: () => ({ draft: '' }) },
-          setDraft(text) { inputCalls.push(['setDraft', text]) },
+          canInsertReferences: () => true,
           notify(level, text) { inputCalls.push(['notify', level, text]) },
         }),
       },
     },
     modelDirectories: {
+      catalogState: { getSnapshot: () => ({ value: null, status: 'idle', error: null }), subscribe: () => () => {} },
+      readCatalog: async () => ({ value: { groups: [], failures: [] }, status: 'ready', error: null }),
+      refreshCatalog: async () => {},
       directoryFor: () => ({ store: { getSnapshot: () => ({ pending: false, status: 'ready', routable: true, current: null }) }, load: async () => {} }),
     },
     configForms: {
       get(id) {
         const namespaces = expected.name === 'subagents-silicon-based'
-          ? ['subagent', 'subagent-model-selection-settings'] : [expected.name]
+          ? ['subagent-model-selection-settings'] : [expected.name]
         check('配置页面使用预期的设置命名空间', namespaces.includes(id), id)
         return {
           store: {},
@@ -298,7 +304,6 @@ for (const expected of cases) {
     },
     remote: {
       $on: () => () => {},
-      models: { catalog: async () => ({ ok: true, value: { groups: [], failures: [] } }) },
     },
   }
   try {

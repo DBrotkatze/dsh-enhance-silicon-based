@@ -115,7 +115,7 @@ function termScore(term, fuzzy, substring) {
   const take = (score) => { if (best === undefined || score > best) best = score }
   for (const key of fuzzy) {
     const at = key.folded.indexOf(term)
-    if (at === 0) take(FUZZY_PREFIX)
+    if (at === 0) return FUZZY_PREFIX
     else if (at > 0) take(FUZZY_SUBSTRING)
     else {
       const score = fuzzyNameScore(term, key)
@@ -126,6 +126,21 @@ function termScore(term, fuzzy, substring) {
     if (text.includes(term)) take(SUBSTRING)
   }
   return best
+}
+
+// DSH catalog entries are immutable. Reuse normalization across keystrokes
+// without keeping models alive after the catalog is refreshed.
+const searchKeys = new WeakMap()
+function keysFor(model) {
+  let keys = searchKeys.get(model)
+  if (!keys) {
+    const fuzzy = []
+    if (model.name) fuzzy.push(prepareKey(model.name))
+    if (model.id && model.id !== model.name) fuzzy.push(prepareKey(model.id))
+    keys = { fuzzy, substring: model.description ? [foldText(model.description)] : [] }
+    searchKeys.set(model, keys)
+  }
+  return keys
 }
 
 /**
@@ -139,10 +154,7 @@ export function rankModels(models, query) {
   if (terms.length === 0) return models
   const ranked = []
   models.forEach((model, index) => {
-    const fuzzy = []
-    if (model.name) fuzzy.push(prepareKey(model.name))
-    if (model.id && model.id !== model.name) fuzzy.push(prepareKey(model.id))
-    const substring = model.description ? [foldText(model.description)] : []
+    const { fuzzy, substring } = keysFor(model)
     let score = 0
     let matchedAll = true
     for (const term of terms) {

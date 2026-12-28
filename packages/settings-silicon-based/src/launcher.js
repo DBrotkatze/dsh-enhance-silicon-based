@@ -11,9 +11,9 @@ export function followAccountLauncher(slots, decorate) {
       && (candidate.options.priority ?? 0) === 0 && typeof candidate.component === 'function'
       && typeof candidate.inject === 'function' ? candidate : undefined
     if (next === original) return
+    original = next
     remove?.()
     remove = wrapper = undefined
-    original = next
     if (!next) return
     wrapper = decorate(next.component)
     remove = slots.register({ name: slot, priority: -1, locale: next.locale, inject: next.inject }, wrapper)

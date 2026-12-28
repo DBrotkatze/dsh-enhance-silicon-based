@@ -80,33 +80,18 @@ function clipText(text, limit) {
 
 function compactRow(role, text) {
   let value = clipText(text, LIMITS.messageChars);
-  let row = { role, text: value };
+  let row = JSON.stringify({ role, text: value });
   // Escaped characters also spend the per-message JSON budget.
-  while (JSON.stringify(row).length > LIMITS.messageChars && value.length > 0) {
+  while (row.length > LIMITS.messageChars && value.length > 0) {
     value = clipText(value, Math.max(1, Math.floor(value.length * 0.6)));
-    row = { role, text: value };
+    row = JSON.stringify({ role, text: value });
   }
   return row;
 }
 
-/** Turn committed session events into compact `{ role, text }` rows. */
-export function transcriptRows(events) {
-  const rows = [];
-  for (const event of Array.isArray(events) ? events : []) {
-    if (event === null || typeof event !== 'object') continue;
-    if (event.type === 'user/message') {
-      // `user/message` also carries injected context (AGENTS.md, goals, notices).
-      // Only direct human prompts say what the user is likely to write next.
-      const source = event.data?.source ?? event.data?.message?.source;
-      if (source !== undefined && source?.kind !== 'user') continue;
-      const text = plainText(event.data?.content ?? event.data?.message?.content);
-      if (text !== '') rows.push(compactRow('user', text));
-    } else if (event.type === 'assistant/message') {
-      const text = plainText(event.data?.message?.content ?? event.data?.content);
-      if (text !== '') rows.push(compactRow('assistant', text));
-    }
-  }
-  return rows;
+function humanText(event) {
+  // Injected context, goals and notices also use user/message.
+  return event?.type === 'user/message' && event.data?.source?.kind === 'user' ? plainText(event.data.content) : '';
 }
 
 /**
@@ -115,29 +100,35 @@ export function transcriptRows(events) {
  * can never push the actual goal out of the context window.
  */
 export function buildTranscript(events, messageLimit = LIMITS.messages) {
-  const rows = transcriptRows(events);
-  if (rows.length === 0) return '';
+  if (!Array.isArray(events)) return '';
   const maxMessages = Number.isInteger(messageLimit) && messageLimit >= 1
     ? Math.min(messageLimit, LIMITS.messagesMax)
     : LIMITS.messages;
-
-  const picked = new Map();
+  // Scan only the recent suffix. Reserve the user's row even if the
+  // assistant's last turn fills the entire remainder of the budget.
+  const rows = new Map();
   let used = 2; // outer brackets
-  const pick = (index) => {
-    if (picked.has(index)) return;
-    const serialized = JSON.stringify(rows[index]);
-    const cost = serialized.length + (picked.size > 0 ? 1 : 0);
-    if (used + cost > LIMITS.transcriptChars) return;
-    picked.set(index, serialized);
-    used += cost;
-  };
-
-  for (let i = rows.length - 1; i >= 0; i -= 1) {
-    if (rows[i].role === 'user') { pick(i); break; }
+  for (let i = events.length - 1; i >= 0; i--) {
+    const text = humanText(events[i]);
+    if (!text) continue;
+    const goal = compactRow('user', text);
+    rows.set(i, goal);
+    used += goal.length;
+    break;
   }
-  for (let i = rows.length - 1; i >= 0 && picked.size < maxMessages; i -= 1) pick(i);
-
-  const ordered = [...picked.keys()].sort((a, b) => a - b).map((index) => picked.get(index));
+  for (let i = events.length - 1; i >= 0 && rows.size < maxMessages; i--) {
+    if (rows.has(i)) continue;
+    const event = events[i];
+    const assistant = event?.type === 'assistant/message';
+    const text = assistant ? plainText(event.data?.message?.content) : humanText(event);
+    if (!text) continue;
+    const row = compactRow(assistant ? 'assistant' : 'user', text);
+    used += row.length + (rows.size ? 1 : 0);
+    if (used > LIMITS.transcriptChars) break;
+    rows.set(i, row);
+  }
+  if (!rows.size) return '';
+  const ordered = [...rows.keys()].sort((a, b) => a - b).map(index => rows.get(index));
   return `[${ordered.join(',')}]`;
 }
 
@@ -160,25 +151,6 @@ function normalizeRoute(config) {
   return provider !== '' && model !== '' ? { provider, model } : undefined;
 }
 
-function routeFromEvents(events) {
-  if (!Array.isArray(events)) return undefined;
-  for (let i = events.length - 1; i >= 0; i -= 1) {
-    const event = events[i];
-    if (event?.type !== 'request/header') continue;
-    const route = normalizeRoute(event.data?.header?.config);
-    if (route !== undefined) return route;
-  }
-  return undefined;
-}
-
-function profileDefaultRoute(ctx) {
-  try {
-    return normalizeRoute(ctx.get('agentDefaultModel')?.currentSelection?.());
-  } catch {
-    return undefined;
-  }
-}
-
 /* -------------------------------------------------------------------------- */
 /* Streaming output assembly                                                   */
 /* -------------------------------------------------------------------------- */
@@ -196,17 +168,22 @@ export function createTextCollector() {
   const blocks = new Map();
   let anon = 0;
   let deltas = 0;
+  let length = 0;
   return {
     get deltaCount() { return deltas; },
+    get length() { return length; },
     push(chunk) {
       if (chunk === null || typeof chunk !== 'object') return;
       if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
         const key = Number.isInteger(chunk.index) ? chunk.index : anon;
         blocks.set(key, (blocks.get(key) ?? '') + chunk.text);
+        length += chunk.text.length;
         deltas += 1;
       } else if (chunk.type === 'block-end' && chunk.block?.type === 'text') {
         const key = Number.isInteger(chunk.index) ? chunk.index : anon++;
-        if (typeof chunk.block.text === 'string') blocks.set(key, chunk.block.text);
+        if (typeof chunk.block.text !== 'string') return;
+        length += chunk.block.text.length - (blocks.get(key)?.length ?? 0);
+        blocks.set(key, chunk.block.text);
       }
     },
     text() {
@@ -231,8 +208,11 @@ export function finalizeSuggestion(rawText) {
 /* Prediction                                                                  */
 /* -------------------------------------------------------------------------- */
 
-function httpError(statusCode, message) {
-  return Object.assign(new Error(message), { statusCode });
+class PredictionError extends Error {
+  constructor(statusCode, message) {
+    super(message);
+    this.statusCode = statusCode;
+  }
 }
 
 function cancelled() {
@@ -240,7 +220,7 @@ function cancelled() {
 }
 
 function timeoutError() {
-  return httpError(504, 'prediction timed out');
+  return new PredictionError(504, 'prediction timed out');
 }
 
 function predictionControls(controls, { reasoning }) {
@@ -250,36 +230,19 @@ function predictionControls(controls, { reasoning }) {
   return effort === undefined ? controls : { ...controls, reasoningEffort: effort.id };
 }
 
-async function predict(ctx, sessionId, signal, predictionModel, messageLimit = LIMITS.messages) {
+function busy(agent) {
+  return agent.status !== 'idle' || agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0;
+}
+
+async function predict(ctx, agent, seq, signal, route, messageLimit) {
   signal.throwIfAborted();
-
-  const agent = ctx.agents.get(sessionId);
-  if (agent === undefined || agent === null) throw httpError(409, 'Session is not live in this Host');
-  // Only an idle Agent should be predicted for; queued or running work means
-  // the transcript is about to change and any suggestion would be stale.
-  const busyStatus = agent.status !== undefined ? agent.status !== 'idle' : agent.idle === false;
-  if (busyStatus || agent.inbox?.hasPending === true) {
-    return { suggestion: null, reason: 'agent-busy' };
-  }
-  const session = agent.session ?? {};
-  const events = session.snapshotEvents?.() ?? session.ownEvents?.() ?? session.events ?? [];
+  const { session } = agent;
+  const stale = () => ctx.agents.get(session.id) !== agent || session.seq !== seq || busy(agent);
+  const events = await session.readEvents(0, seq);
+  signal.throwIfAborted();
+  if (stale()) return { suggestion: null, reason: 'session-changed' };
   const transcript = buildTranscript(events, messageLimit);
-  if (transcript === '') {
-    return {
-      suggestion: null,
-      reason: 'empty-thread',
-      debug: {
-        eventCount: Array.isArray(events) ? events.length : -1,
-        eventTypes: Array.isArray(events) ? events.slice(-8).map((event) => event?.type) : null,
-      },
-    };
-  }
-
-  const route = predictionModel
-    ?? normalizeRoute(session.requestHeader?.()?.config)
-    ?? routeFromEvents(events)
-    ?? profileDefaultRoute(ctx);
-  if (route === undefined) throw httpError(409, 'No model route is available for this Session');
+  if (transcript === '') return { suggestion: null, reason: 'empty-thread' };
 
   const prompt = [
     'Conversation transcript (JSON data):',
@@ -290,16 +253,16 @@ async function predict(ctx, sessionId, signal, predictionModel, messageLimit = L
 
   const config = { ...route, maxTokens: LIMITS.outputTokens };
   // Bind the advertised efforts and the dispatch to the same adapter.
-  const prepared = await ctx.llm.prepareCall?.(config, signal, predictionControls);
+  const prepared = await ctx.llm.prepareCall(config, signal, predictionControls);
   signal.throwIfAborted();
-  const options = {
-    ...(prepared?.config ?? config),
+  if (stale()) return { suggestion: null, reason: 'session-changed' };
+  const stream = prepared.stream({
+    ...prepared.config,
     system: SYSTEM_PROMPT,
     messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
-    sessionId: session.id ?? sessionId,
+    sessionId: session.id,
     signal,
-  };
-  const stream = prepared === undefined ? ctx.llm.stream(options) : prepared.stream(options);
+  });
 
   const collector = createTextCollector();
   let finish;
@@ -320,14 +283,14 @@ async function predict(ctx, sessionId, signal, predictionModel, messageLimit = L
   try {
     if (signal.aborted) signal.throwIfAborted();
     while (true) {
-      const { done, value: chunk } = await withAbort(iterator.next(), signal);
+      const { done, value: chunk } = await iterator.next();
       if (done) break;
       signal.throwIfAborted();
       if (chunk?.type === 'usage') usage = chunk.usage;
       else if (chunk?.type === 'finish') finish = chunk.reason;
       else collector.push(chunk);
       // A suggestion is tiny; abandon malformed or runaway output immediately.
-      if (collector.text().length > LIMITS.earlyStopChars) return { suggestion: null, reason: 'too-long' };
+      if (collector.length > LIMITS.earlyStopChars) return { suggestion: null, reason: 'too-long' };
     }
   } finally {
     signal.removeEventListener('abort', onAbort);
@@ -337,9 +300,11 @@ async function predict(ctx, sessionId, signal, predictionModel, messageLimit = L
     else await closeIterator();
   }
 
-  if (finish?.kind === 'error') throw new Error(finish.failure?.message ?? 'model call failed');
+  signal.throwIfAborted();
+  if (finish?.kind === 'error') throw new Error('model call failed');
   if (finish?.kind === 'aborted') throw cancelled();
-  if (finish?.kind === 'max-tokens') return { suggestion: null, reason: 'incomplete' };
+  if (finish?.kind !== 'stop') return { suggestion: null, reason: 'incomplete' };
+  if (stale()) return { suggestion: null, reason: 'session-changed' };
 
   const raw = collector.text();
   const verdict = finalizeSuggestion(raw);
@@ -354,7 +319,6 @@ async function predict(ctx, sessionId, signal, predictionModel, messageLimit = L
       outputTokens: usage.outputTokens,
       reasoningTokens: usage.reasoningTokens ?? null,
     },
-    rawText: raw.trim().slice(0, 300),
   };
   if (verdict.suggestion === null) return { ...verdict, debug };
   return {
@@ -410,10 +374,10 @@ function createInflightPool() {
           if (inflight.get(key) === entry) inflight.delete(key);
         };
         entry = { controller, subscribers: 0, settled: false };
-        entry.promise = Promise.resolve().then(() => start(controller.signal)).then(
-          value => { entry.settled = true; cleanup(); return value; },
-          error => { entry.settled = true; cleanup(); throw error; },
-        );
+        // Race the entire operation, including event reads and model preparation.
+        // An unresponsive provider must never pin this cursor in the pool.
+        entry.promise = withAbort(Promise.resolve().then(() => start(controller.signal)), controller.signal)
+          .finally(() => { entry.settled = true; cleanup(); });
         entry.promise.catch(() => {}); // always handled, even if all subscribers left
         inflight.set(key, entry);
       }
@@ -430,16 +394,6 @@ function createInflightPool() {
       };
     },
   };
-}
-
-/** Session event cursor for coalescing concurrent predictions. */
-function sessionCursor(agent) {
-  const session = agent?.session;
-  if (!session) return 'missing';
-  const events = session.snapshotEvents?.() ?? session.ownEvents?.() ?? session.events ?? [];
-  if (!Array.isArray(events) || events.length === 0) return '0:';
-  const last = events[events.length - 1];
-  return `${events.length}:${last?.seq ?? last?.id ?? last?.time ?? ''}`;
 }
 
 /** Read a small JSON body, detaching every listener on completion or abort. */
@@ -460,7 +414,7 @@ function readJsonBody(req, signal, limit) {
     const onData = (chunk) => {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       size += buffer.length;
-      if (size > limit) { finish(reject, httpError(413, 'request body too large')); return; }
+      if (size > limit) { finish(reject, new PredictionError(413, 'request body too large')); return; }
       chunks.push(buffer);
     };
     const onEnd = () => {
@@ -468,10 +422,10 @@ function readJsonBody(req, signal, limit) {
         const raw = Buffer.concat(chunks).toString('utf8').trim();
         finish(resolve, raw === '' ? {} : JSON.parse(raw));
       } catch {
-        finish(reject, httpError(400, 'request body is not valid JSON'));
+        finish(reject, new PredictionError(400, 'request body is not valid JSON'));
       }
     };
-    const onError = () => finish(reject, httpError(400, 'request body could not be read'));
+    const onError = () => finish(reject, new PredictionError(400, 'request body could not be read'));
     const onAbort = () => finish(reject, signal.reason ?? cancelled());
     if (signal.aborted) { onAbort(); return; }
     req.on('data', onData);
@@ -489,7 +443,7 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
-async function handlePredict(ctx, token, req, res, allowed, pool) {
+async function handlePredict(ctx, token, req, res, allowed, pool, lifetime) {
   if (!allowed) {
     sendJson(res, 403, { error: { code: 'forbidden', message: 'prediction requires Host owner access' } });
     return;
@@ -505,6 +459,7 @@ async function handlePredict(ctx, token, req, res, allowed, pool) {
   }
 
   const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, lifetime]);
   const timer = setTimeout(() => controller.abort(timeoutError()), LIMITS.requestMs);
   timer.unref?.();
   const abortFromClient = () => controller.abort(cancelled());
@@ -514,7 +469,8 @@ async function handlePredict(ctx, token, req, res, allowed, pool) {
 
   let shared;
   try {
-    const body = await readJsonBody(req, controller.signal, LIMITS.bodyBytes);
+    const body = await readJsonBody(req, signal, LIMITS.bodyBytes);
+    signal.throwIfAborted();
     const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
     if (sessionId === '') {
       sendJson(res, 400, { error: { code: 'invalid-request', message: 'sessionId is required' } });
@@ -522,35 +478,34 @@ async function handlePredict(ctx, token, req, res, allowed, pool) {
     }
     const predictionModel = normalizeRoute(body.model);
     if (body.model != null && !predictionModel) {
-      throw httpError(400, 'A prediction model requires both provider and model');
+      throw new PredictionError(400, 'A prediction model requires both provider and model');
     }
     const messageLimit = normalizeMessageLimit(body.messages);
     if (messageLimit === undefined) {
-      throw httpError(400, `messages must be an integer between ${LIMITS.messagesMin} and ${LIMITS.messagesMax}`);
+      throw new PredictionError(400, `messages must be an integer between ${LIMITS.messagesMin} and ${LIMITS.messagesMax}`);
     }
-    const key = JSON.stringify([
-      sessionId,
-      predictionModel?.provider ?? '',
-      predictionModel?.model ?? '',
-      messageLimit,
-      sessionCursor(ctx.agents.get(sessionId)),
-    ]);
-    shared = pool.run(key, sharedSignal => predict(ctx, sessionId, sharedSignal, predictionModel, messageLimit));
-    const result = await withAbort(shared.promise, controller.signal);
+    const agent = ctx.agents.get(sessionId);
+    if (!agent) throw new PredictionError(409, 'Session is not live in this Host');
+    if (busy(agent)) return sendJson(res, 200, { suggestion: null, reason: 'agent-busy' });
+    // Includes a new model selection that has not made its first request yet.
+    const route = predictionModel ?? normalizeRoute(agent.model.current());
+    if (!route) throw new PredictionError(409, 'No model route is available for this Session');
+    const { seq } = agent.session;
+    const key = JSON.stringify([sessionId, seq, route.provider, route.model, messageLimit]);
+    shared = pool.run(key, sharedSignal => predict(ctx, agent, seq, sharedSignal, route, messageLimit));
+    const result = await withAbort(shared.promise, signal);
     sendJson(res, 200, result);
   } catch (error) {
     if (error?.[ABORTED] === true) {
       sendJson(res, 499, { error: { code: 'cancelled', message: 'prediction cancelled' } });
       return;
     }
-    const statusCode = typeof error?.statusCode === 'number' ? error.statusCode : 500;
-    const code = statusCode === 504 ? 'prediction-timeout'
-      : statusCode >= 500 ? 'prediction-failed'
-      : statusCode === 401 ? 'unauthorized'
-      : 'invalid-request';
-    sendJson(res, statusCode, {
-      error: { code, message: error instanceof Error ? error.message : String(error) },
-    });
+    if (!(error instanceof PredictionError)) {
+      sendJson(res, 500, { error: { code: 'prediction-failed', message: 'prediction failed' } });
+      return;
+    }
+    const code = error.statusCode === 504 ? 'prediction-timeout' : 'invalid-request';
+    sendJson(res, error.statusCode, { error: { code, message: error.message } });
   } finally {
     shared?.release();
     clearTimeout(timer);
@@ -572,23 +527,23 @@ async function handlePredict(ctx, token, req, res, allowed, pool) {
  */
 export function apply(ctx) {
   const token = randomBytes(32).toString('base64url');
-  const pool = createInflightPool();
   ctx.inject(['webServer'], (scope) => {
     const webServer = scope.webServer;
-    // Older single-owner Web builds have a zero-argument index collector and
-    // no Peer authorization API. Require an explicit owner on Peer-aware Hosts.
-    const legacySingleOwner = typeof webServer.authorize !== 'function'
-      && webServer.collectIndexInjections?.length === 0;
-    const isOwner = (peer) => peer === undefined ? legacySingleOwner : peer?.principal?.kind === 'owner';
-    scope.effect(
-      () => webServer.register({
+    const isOwner = peer => peer?.principal?.kind === 'owner';
+    scope.effect(() => {
+      const pool = createInflightPool();
+      const lifetime = new AbortController();
+      const remove = webServer.register({
         kind: 'exact',
         path: ROUTE_PATH,
         auth: 'required',
-        handler: (req, res, peer) => handlePredict(ctx, token, req, res, isOwner(peer), pool),
-      }),
-      'composer-predict: prediction route',
-    );
+        handler: (req, res, peer) => handlePredict(ctx, token, req, res, isOwner(peer), pool, lifetime.signal),
+      });
+      return () => {
+        lifetime.abort(cancelled());
+        remove();
+      };
+    }, 'composer-predict: prediction route');
     scope.on('webserver/index-inject', (table, peer) => {
       if (!isOwner(peer)) return;
       table.push({ kind: 'global', name: TOKEN_GLOBAL, value: token });

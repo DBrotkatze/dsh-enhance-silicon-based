@@ -14,11 +14,11 @@ function textOf(content) {
   return parts.join('\n').trim()
 }
 
-/** Plain user/assistant text messages from a Session event window, oldest first. */
-export function conversationMessages(entries) {
-  const messages = []
-  if (!Array.isArray(entries)) return messages
-  for (const entry of entries) {
+/** Read only as much of the current event window as the caller needs. */
+function* recentMessages(entries) {
+  if (!Array.isArray(entries)) return
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const entry = entries[index]
     if (!entry || entry.type !== 'event' || !entry.event) continue
     const event = entry.event
     if (event.type === 'user/message') {
@@ -26,19 +26,18 @@ export function conversationMessages(entries) {
       // Only direct human prompts are useful as conversation context.
       if (event.data?.source?.kind !== 'user') continue
       const text = textOf(event.data?.content)
-      if (text) messages.push({ role: 'user', text })
+      if (text) yield { role: 'user', text }
     } else if (event.type === 'assistant/message') {
       const text = textOf(event.data?.message?.content)
-      if (text) messages.push({ role: 'assistant', text })
+      if (text) yield { role: 'assistant', text }
     }
   }
-  return messages
 }
 
 // Tail-keep code points (never lone surrogates), reserving one '…' character
 // and counting XML escaping against the exact remaining character budget.
 function tailWithinBudget(text, maxEscapedLength) {
-  const chars = Array.from(text)
+  const chars = Array.from(text.slice(-maxEscapedLength))
   let tail = ''
   let used = 1 // '…'
   for (let index = chars.length - 1; index >= 0; index--) {
@@ -61,37 +60,27 @@ function tailWithinBudget(text, maxEscapedLength) {
 export function selectConversationContext(entries, {
   turns = CONTEXT_TURNS_DEFAULT, maxChars = CONTEXT_MAX_CHARS_DEFAULT,
 } = {}) {
-  const messages = conversationMessages(entries)
-  let start = 0
-  let seen = 0
-  for (let index = messages.length - 1; index >= 0; index--) {
-    if (messages[index].role !== 'user') continue
-    seen += 1
-    start = index
-    if (seen >= turns) break
-  }
-  const selected = messages.slice(start)
-  const budget = Math.max(0, Number(maxChars) || 0)
+  let remaining = Math.max(0, Number(maxChars) || 0) - CONTEXT_WRAPPER_COST
   const kept = []
-  let used = 0
-  for (let index = selected.length - 1; index >= 0; index--) {
-    const message = selected[index]
-    const cost = messageContextCost(message)
-    if (CONTEXT_WRAPPER_COST + used + cost <= budget) {
-      kept.unshift(message)
-      used += cost
+  let seen = 0
+  for (const message of recentMessages(entries)) {
+    const cost = message.text.length > remaining ? Infinity : messageContextCost(message)
+    if (cost <= remaining) {
+      kept.push(message)
+      remaining -= cost
+      if (message.role === 'user' && ++seen >= turns) break
       continue
     }
     if (kept.length === 0) {
       const fixedMessageCost = messageContextCost({ role: message.role, text: '' })
-      const escapedBudget = budget - CONTEXT_WRAPPER_COST - fixedMessageCost
-      if (escapedBudget > 1) kept.unshift({ role: message.role, text: tailWithinBudget(message.text, escapedBudget) })
+      const escapedBudget = remaining - fixedMessageCost
+      if (escapedBudget > 1) kept.push({ role: message.role, text: tailWithinBudget(message.text, escapedBudget) })
     }
     break
   }
   // Avoid leading with an assistant reply whose user turn was dropped.
-  while (kept.length > 1 && kept[0].role === 'assistant') kept.shift()
-  return kept
+  while (kept.length > 1 && kept.at(-1).role === 'assistant') kept.pop()
+  return kept.reverse()
 }
 
 /** Read the current session event window without retaining or loading anything. */

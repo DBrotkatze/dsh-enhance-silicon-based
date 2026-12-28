@@ -2,52 +2,6 @@
  * subagents 插件测试:设置控制器、模板注册表与前端存储、按代理工具、真实 DSH 运行时集成。
  * 运行:node --test scripts/subagents.test.mjs;运行时用例另需
  * ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test scripts/subagents.test.mjs
-  *
- * 用例索引（44，供快速定位）：
- *   1. initial snapshot mirrors accepted values and is not dirty
- *   2. invalid depth blocks save and is reported
- *   3. save writes both namespaces and clears the draft
- *   4. enabled with no allowed model is invalid and blocks save
- *   5. the default editor reads existing settings, rejects stale edits and clears only its Host field
- *   6. discard drops the draft without writing
- *   7. catalog load republishes groups for the allowlist
- *   8. limits reset to base, preserve unrelated fields and unset on empty text
- *   9. numeric limits use the native safe integer floors, including negative zero
- *  10. unavailable namespaces and read-only forms cannot be staged or mutated
- *  11. saved authorization is distinct from the default and unsaved selections
- *  12. a clean section follows Host updates, only a dirty section with a new revision conflicts
- *  13. a partial save waits for all writes, keeps only the failed draft and can retry
- *  14. overlapping catalog requests coalesce opens but ignore old invalidated responses and failures
- *  15. connection reset drops drafts and ignores late catalog and save settlements
- *  16. removed models retain exact provider IDs, including names shared by two providers
- *  17. template list ignores stale reads, handles duplicate names and preserves null permissions
- *  18. template delete failure leaves the list intact and reset supersedes in-flight writes
- *  19. both locales cover the same fields, model picker and template permissions
- *  20. 新建/编辑弹框：保留列表、校验、忙锁定、取消、焦点恢复、默认说明只读、删除二次确认弹框
- *  21. normalizeTemplate 校验名称/头像/模型/权限
- *  22. 持久化到独立文件，省略保留权限，null 清空，重开仍生效
- *  23. 旧 kv 文件一次性迁移，原文件保留
- *  24. 同名可按 ID 修复，旧头像可读，原型键与损坏记录被跳过
- *  25. 并发创建/重命名/ID 冲突不产生歧义名字
- *  26. 并发局部更新顺序合并，删除后更新不复活
- *  27. 损坏文件拒绝读取且不重置；dispose 等待入队写入并拒绝后续
- *  28. 前端 store 经相对路径 GET/POST 读写
- *  29. 默认子智能体置顶、说明固定、不可删除，重开保留其他字段
- *  30. 路由拒绝畸形/原型键/非字符串 ID/过大请求，损坏返回 422
- *  31. 接管已有和新建会话，遵守预设、作用域和生命周期
- *  32. 模板按需读取，发现结果只含公开字段，旧重名数据须按 id 选择
- *  33. 省略模板和指定 default 都使用默认项，显式专用模板独立，拼错名称仍拒绝
- *  34. 并发启动按子会话隔离，启动前写入字面提示词和非交互权限
- *  35. 模板不得超出父会话权限，自动审查和完全权限即使沙箱相同也不可互换升级
- *  36. 冷恢复只取本会话已提交的提示词，忽略继承前缀与已退休内容
- *  37. 保留参数校验与取消，不允许缺失、额外或不匹配的委派参数
- *  38. 模型选择关闭时只允许显式选择父路由，独立新建用默认，继承对话保留父模型
- *  39. 授权清单同时约束模板、显式路由和按级发现，默认路由独立
- *  40. 会话树保留容量和诊断行，消息和中断传递真实发起者
- *  41. 等待收件箱不消费消息，一次程序调用不重复唤醒，超时释放监听
- *  42. 取消、销毁和卸载均结束等待且清除监听
- *  43. DSH 0.4.0-alpha.1 真实注册表和预设的加载、执行与卸载
- *  44. 实际子会话启动、权限、模型、日志和续聊
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -65,347 +19,67 @@ import { DEFAULT_DESCRIPTION } from '../packages/subagents-silicon-based/host/de
 import { registerToolsPerAgent } from '../packages/subagents-silicon-based/host/tools.js'
 import { createTemplateRegistry, normalizeTemplate, PERMISSIONS as hostPermissions, route } from '../packages/subagents-silicon-based/host/templates.js'
 import { dictionaries, PICKER_LABELS } from '../packages/subagents-silicon-based/src/locale.js'
-import { createSettingsController, LIMITS_NS, MODELS_NS, pickerGroups } from '../packages/subagents-silicon-based/src/settings.js'
+import { createSettingsController, pickerGroups } from '../packages/subagents-silicon-based/src/settings.js'
 import { createDraftStore, createTemplateStore, PERMISSIONS } from '../packages/subagents-silicon-based/src/templates.js'
 import { withRuntime } from './runtime-fixture.mjs'
 import { PRIMITIVES_ID, primitivesStub } from './primitives-stub.mjs'
 
 // ---- 合并自 scripts/test-subagents-settings.mjs ----
 {
-function fakeScope(value) {
-  let snapshot = { status: 'ready', writable: true, revision: 1, value, base: value, user: undefined }
-  const listeners = new Set()
-  const writes = []
-  const revisions = []
-  function publish(delta) {
-    snapshot = { ...snapshot, ...delta }
-    for (const fn of listeners) fn()
-  }
-  return {
-    writes, revisions, publish,
-    getSnapshot: () => snapshot,
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
-    async mutate(ops, revision) {
-      writes.push(ops)
-      revisions.push(revision)
-      if (revision !== snapshot.revision || !snapshot.writable || snapshot.status !== 'ready') return false
-      const user = { ...snapshot.user }
-      for (const op of ops) {
-        const [field] = op.path
-        if (op.op === 'set') user[field] = op.value
-        else delete user[field]
-      }
-      publish({ user, value: { ...snapshot.base, ...user }, revision: snapshot.revision + 1 })
-      return true
-    },
-  }
-}
-
-function setup() {
-  const limits = fakeScope({ maxDepth: 1, maxActiveSubagents: 8 })
-  const models = fakeScope({ enabled: false, allowedModels: [], defaultModel: undefined })
-  const scopes = { [LIMITS_NS]: limits, [MODELS_NS]: models }
-  const remote = { models: { catalog: async () => ({ ok: true, value: { groups: [{ id: 'p', name: 'P', models: [{ id: 'm', name: 'M' }] }], failures: [] } }) } }
-  const ctx = {
-    configForms: { get: ns => scopes[ns] },
-    remote,
-    get: name => (name === 'remote:models' ? remote.models : undefined),
-  }
-  return { controller: createSettingsController(ctx), limits, models, remote }
-}
-
 const route = { provider: 'p', model: 'm' }
 const other = { provider: 'other', model: 'm' }
-const catalog = groups => ({ ok: true, value: { groups, failures: [] } })
 const response = data => ({ ok: data.ok, json: async () => data })
 
-test('initial snapshot mirrors accepted values and is not dirty', () => {
-  const { controller } = setup()
-  const s = controller.store.getSnapshot()
-  assert.equal(controller.store.getSnapshot(), s)
-  assert.equal(s.depthText, '1')
-  assert.equal(s.activeText, '8')
-  assert.equal(s.enabled, false)
-  assert.equal(s.dirty, false)
-  assert.equal(s.invalid, false)
-  controller.dispose()
-})
-
-test('invalid depth blocks save and is reported', async () => {
-  const { controller, limits, models } = setup()
-  controller.stageDepth('abc')
-  let s = controller.store.getSnapshot()
-  assert.equal(s.depthInvalid, true)
-  assert.equal(s.invalid, true)
-  await controller.save()
-  assert.equal(limits.writes.length, 0)
-  assert.equal(models.writes.length, 0)
-  controller.dispose()
-})
-
-test('save writes both namespaces and clears the draft', async () => {
-  const { controller, limits, models } = setup()
-  controller.stageDepth('0')
-  controller.stageActive('4')
-  controller.toggleEnabled()
-  controller.toggleRoute({ provider: 'p', model: 'm' })
-  let s = controller.store.getSnapshot()
-  assert.equal(s.dirty, true)
-  assert.equal(s.invalid, false)
-  await controller.save()
-  assert.equal(limits.getSnapshot().value.maxDepth, 0)
-  assert.equal(limits.getSnapshot().value.maxActiveSubagents, 4)
-  assert.equal(models.getSnapshot().value.enabled, true)
-  assert.deepEqual(models.getSnapshot().value.allowedModels, [{ provider: 'p', model: 'm' }])
-  assert.equal(models.getSnapshot().value.defaultModel, undefined)
-  s = controller.store.getSnapshot()
-  assert.equal(s.dirty, false)
-  assert.equal(s.failed, false)
-  controller.dispose()
-})
-
-test('enabled with no allowed model is invalid and blocks save', async () => {
-  const { controller, models } = setup()
-  controller.toggleEnabled()
-  const s = controller.store.getSnapshot()
-  assert.equal(s.enabled, true)
-  assert.equal(s.invalid, true)
-  await controller.save()
-  assert.equal(models.writes.length, 0)
-  controller.dispose()
-})
-
-test('the default editor reads existing settings, rejects stale edits and clears only its Host field', async () => {
-  const { controller, models } = setup()
-  models.publish({ user: { defaultModel: route }, value: { defaultModel: route }, revision: 3 })
-  assert.deepEqual(controller.store.getSnapshot().savedDefault, route)
-  assert.equal(await controller.saveDefault(other, 2, 0), false)
-  assert.equal(await controller.saveDefault(other, 3, 1), false)
-  assert.equal(await controller.saveDefault(null, 3, 0), true)
-  assert.deepEqual(models.writes, [[{ op: 'unset', path: ['defaultModel'] }]])
-  assert.equal(models.getSnapshot().value.defaultModel, undefined)
-  controller.dispose()
-})
-
-test('discard drops the draft without writing', async () => {
-  const { controller, limits } = setup()
-  controller.stageDepth('5')
-  assert.equal(controller.store.getSnapshot().dirty, true)
-  controller.discard()
-  assert.equal(controller.store.getSnapshot().dirty, false)
-  assert.equal(limits.writes.length, 0)
-  controller.dispose()
-})
-
-test('catalog load republishes groups for the allowlist', async () => {
-  const { controller } = setup()
-  await controller.refreshCatalog()
-  const s = controller.store.getSnapshot()
-  assert.equal(s.catalogStatus, 'ready')
-  assert.equal(s.groups.length, 1)
-  assert.equal(s.groups[0].models[0].id, 'm')
-  controller.dispose()
-})
-
-test('limits reset to base, preserve unrelated fields and unset on empty text', async () => {
-  const { controller, limits, models } = setup()
-  limits.publish({ user: { maxDepth: 1, maxActiveSubagents: 10 }, value: { maxDepth: 1, maxActiveSubagents: 10 } })
-  assert.equal(controller.store.getSnapshot().depthOverridden, true)
-  controller.resetLimit('maxDepth')
-  assert.equal(controller.store.getSnapshot().depthOverridden, false)
-  assert.equal(controller.store.getSnapshot().dirty, true)
-  controller.resetLimit('maxActiveSubagents')
-  assert.equal(controller.store.getSnapshot().activeText, '8')
-  controller.stageActive('')
-  assert.equal(controller.store.getSnapshot().invalid, false)
-  await controller.save()
-  assert.deepEqual(limits.writes[0], [
-    { op: 'unset', path: ['maxDepth'] }, { op: 'unset', path: ['maxActiveSubagents'] },
-  ])
-  assert.equal(controller.store.getSnapshot().activeText, '8')
-  controller.stageDepth('2')
-  await controller.save()
-  assert.deepEqual(limits.writes[1], [{ op: 'set', path: ['maxDepth'], value: 2 }])
-  assert.deepEqual(limits.revisions, [1, 2])
-  assert.deepEqual(models.writes, [])
-  controller.dispose()
-})
-
-test('numeric limits use the native safe integer floors, including negative zero', () => {
-  const { controller } = setup()
-  for (const text of ['-0', '-1', '1.5', '9007199254740992', 'Infinity']) {
-    controller.stageDepth(text)
-    assert.equal(controller.store.getSnapshot().depthInvalid, true, text)
+function setup() {
+  let snapshot = { status: 'ready', value: { enabled: false, allowedModels: [] } }
+  const listeners = new Set()
+  const models = {
+    getSnapshot: () => snapshot,
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
+    publish(delta) {
+      snapshot = { ...snapshot, ...delta }
+      for (const fn of listeners) fn()
+    },
   }
-  controller.stageDepth('0')
-  controller.stageActive('0')
-  assert.equal(controller.store.getSnapshot().depthInvalid, false)
-  assert.equal(controller.store.getSnapshot().activeInvalid, true)
-  controller.stageActive('1')
-  assert.equal(controller.store.getSnapshot().invalid, false)
-  controller.dispose()
-})
+  const catalog = { status: 'ready', value: { groups: [{ id: 'p', models: [{ id: 'm' }] }], failures: [] }, error: null }
+  const controller = createSettingsController({
+    configForms: { get(ns) { assert.equal(ns, 'subagent-model-selection-settings'); return models } },
+    modelDirectories: {
+      catalogState: { getSnapshot: () => catalog, subscribe: () => () => {} },
+      readCatalog: async () => catalog, refreshCatalog: async () => catalog,
+    },
+  })
+  return { controller, models, listeners }
+}
 
-test('unavailable namespaces and read-only forms cannot be staged or mutated', async () => {
-  const { controller, limits, models } = setup()
-  models.publish({ status: 'unavailable', writable: false })
-  assert.equal(await controller.saveDefault(route, 1, 0), false)
-  controller.toggleEnabled()
-  controller.stageActive('12')
-  await controller.save()
-  assert.equal(limits.getSnapshot().value.maxActiveSubagents, 12)
-  assert.equal(models.writes.length, 0)
-  limits.publish({ status: 'unavailable', writable: true })
-  models.publish({ status: 'ready', writable: false })
-  assert.equal(await controller.saveDefault(route, 1, 0), false)
-  controller.stageActive('99')
-  assert.equal(controller.store.getSnapshot().dirty, false)
-  models.publish({ writable: true })
-  assert.equal(await controller.saveDefault(other, 1, 0), true)
-  assert.equal(limits.writes.length, 1)
-  assert.deepEqual(models.getSnapshot().value.defaultModel, other)
-  controller.dispose()
-})
-
-test('saved authorization is distinct from the default and unsaved selections', async () => {
-  const { controller, models } = setup()
-  controller.toggleRoute(route)
-  assert.deepEqual(controller.store.getSnapshot().routes, [])
-  controller.toggleEnabled()
-  controller.toggleRoute(route)
-  assert.equal(await controller.saveDefault(other, 1, 0), true)
-  assert.deepEqual(models.writes[0], [{ op: 'set', path: ['defaultModel'], value: other }])
-  assert.equal(controller.store.getSnapshot().conflicted, false)
-  assert.equal(controller.store.getSnapshot().dirty, true)
-  assert.equal(controller.store.getSnapshot().allowed, null)
-  await controller.save()
-  assert.deepEqual(controller.store.getSnapshot().allowed, [route])
-  assert.deepEqual(controller.store.getSnapshot().savedDefault, other)
-  controller.toggleEnabled()
-  assert.deepEqual(controller.store.getSnapshot().allowed, [route])
-  await controller.save()
-  assert.equal(controller.store.getSnapshot().allowed, null)
-  assert.deepEqual(models.getSnapshot().value.allowedModels, [route])
-  assert.equal(models.writes.slice(1).flat().some(op => op.path[0] === 'defaultModel'), false)
-  controller.dispose()
-})
-
-test('a clean section follows Host updates, only a dirty section with a new revision conflicts', async () => {
-  const { controller, limits, models } = setup()
-  controller.toggleEnabled()
-  controller.toggleRoute(route)
-  limits.publish({ value: { maxDepth: 3, maxActiveSubagents: 8 }, revision: 2 })
-  models.publish({ writable: true })
-  assert.equal(controller.store.getSnapshot().depthText, '3')
-  assert.equal(controller.store.getSnapshot().conflicted, false)
-  models.publish({ revision: 2, value: { enabled: false, allowedModels: [], defaultModel: other } })
-  assert.equal(controller.store.getSnapshot().conflicted, true)
-  assert.equal(controller.store.getSnapshot().invalid, true)
-  await controller.save()
-  assert.deepEqual(models.writes, [])
-  controller.discard()
-  assert.deepEqual(controller.store.getSnapshot().savedDefault, other)
-  controller.stageActive('3')
-  limits.publish({ revision: 3, value: { maxDepth: 4, maxActiveSubagents: 8 } })
-  assert.equal(controller.store.getSnapshot().conflicted, true)
-  limits.publish({ revision: 4, value: { maxDepth: 4, maxActiveSubagents: 3 } })
-  assert.equal(controller.store.getSnapshot().dirty, false)
-  controller.dispose()
-})
-
-test('a partial save waits for all writes, keeps only the failed draft and can retry', async () => {
-  const { controller, limits, models } = setup()
-  const pending = Promise.withResolvers()
-  const mutate = models.mutate
-  models.mutate = () => pending.promise
-  controller.stageActive('4')
-  controller.toggleEnabled()
-  controller.toggleRoute(route)
-  const save = controller.save()
-  await controller.save()
-  controller.discard()
-  controller.toggleRoute(other)
-  controller.stageDepth('12')
-  assert.equal(controller.store.getSnapshot().saving, true)
-  assert.equal(controller.store.getSnapshot().modelsPending, true)
-  assert.equal(controller.store.getSnapshot().conflicted, false)
-  pending.reject(new Error('lost connection'))
-  await save
-  const s = controller.store.getSnapshot()
-  assert.equal(s.saving, false)
-  assert.equal(s.modelsPending, false)
-  assert.equal(s.failed, true)
-  assert.equal(s.dirty, true)
-  assert.equal(s.depthText, '1')
-  assert.deepEqual(s.routes, [route])
-  assert.equal(limits.getSnapshot().value.maxActiveSubagents, 4)
-  models.mutate = mutate
-  await controller.save()
-  assert.deepEqual(limits.revisions, [1])
-  assert.deepEqual(models.revisions, [1])
-  assert.equal(controller.store.getSnapshot().dirty, false)
-  controller.dispose()
-})
-
-test('overlapping catalog requests coalesce opens but ignore old invalidated responses and failures', async () => {
-  const { controller, remote } = setup()
-  const pending = Promise.withResolvers()
-  remote.models.catalog = () => pending.promise
-  const first = controller.catalog.load()
-  assert.equal(first, controller.catalog.load())
-  await Promise.resolve()
-  const groups = [{ id: 'new', name: 'New', models: [] }]
-  remote.models.catalog = async () => catalog(groups)
-  await controller.refreshCatalog()
-  pending.resolve(catalog([]))
-  await first
-  assert.deepEqual(controller.store.getSnapshot().groups, groups)
-  remote.models.catalog = async () => { throw new Error('offline') }
-  await controller.refreshCatalog()
-  assert.equal(controller.store.getSnapshot().catalogStatus, 'error')
-  assert.deepEqual(controller.store.getSnapshot().groups, groups)
-  controller.dispose()
-})
-
-test('connection reset drops drafts and ignores late catalog and save settlements', async () => {
-  const { controller, models, remote } = setup()
-  const write = Promise.withResolvers()
-  const read = Promise.withResolvers()
-  models.mutate = () => write.promise
-  remote.models.catalog = () => read.promise
-  controller.toggleEnabled()
-  controller.toggleRoute(route)
-  const pending = Promise.all([controller.save(), controller.refreshCatalog()])
-  await Promise.resolve()
+test('模板只读订阅官方默认模型和授权清单，并复用官方模型目录', () => {
+  const { controller, models, listeners } = setup()
+  const { store, catalog } = controller
+  assert.equal(store.getSnapshot(), store.getSnapshot())
+  assert.equal(store.getSnapshot().allowed, null)
+  assert.equal(catalog.getSnapshot().value.groups[0].id, 'p')
+  models.publish({ value: { enabled: true, allowedModels: [other], defaultModel: route } })
+  assert.deepEqual(store.getSnapshot().savedDefault, route)
+  assert.deepEqual(store.getSnapshot().allowed, new Set(['other\0m']))
+  models.publish({ status: 'loading' })
+  assert.equal(store.getSnapshot().modelsPending, true)
   controller.resetConnection()
-  controller.toggleEnabled()
-  controller.toggleRoute(other)
-  read.resolve(catalog([{ id: 'old', name: 'Old', models: [] }]))
-  write.resolve(false)
-  await pending
-  assert.equal(controller.store.getSnapshot().saving, false)
-  assert.equal(controller.store.getSnapshot().failed, false)
-  assert.deepEqual(controller.store.getSnapshot().routes, [other])
-  assert.deepEqual(controller.store.getSnapshot().groups, [])
+  assert.equal(store.getSnapshot().generation, 1)
   controller.dispose()
+  assert.equal(listeners.size, 0)
+  const patch = readFileSync(new URL('../packages/subagents-silicon-based/cordis.patch.yml', import.meta.url), 'utf8')
+  assert.doesNotMatch(patch, /ui-settings-subagent/)
 })
 
-test('removed models retain exact provider IDs, including names shared by two providers', async () => {
-  const { controller, models } = setup()
-  const value = { enabled: true, allowedModels: [route, other], defaultModel: route }
-  models.publish({ value, user: value })
-  const groups = [{ id: 'p', name: 'P', models: [{ id: 'n', name: 'N' }] }]
-  controller.toggleRoute(route)
-  const s = controller.store.getSnapshot()
+test('模板保留已下架的模型，按供应商和模型的完整组合校验授权', () => {
+  const groups = [{ id: 'p', models: [{ id: 'n' }] }]
   const keys = list => list.flatMap(group => group.models.map(model => `${group.id}/${model.id}`))
-  assert.deepEqual(keys(pickerGroups(groups, s.retainedRoutes, 'unavailable')), ['p/n', 'p/m', 'other/m'])
-  assert.deepEqual(keys(pickerGroups([], [s.savedDefault], 'unavailable')), ['p/m'])
-  assert.deepEqual(keys(pickerGroups(groups, s.retainedRoutes, 'unavailable', [other])), ['other/m'])
+  assert.deepEqual(keys(pickerGroups(groups, route, 'unavailable', null)), ['p/n', 'p/m'])
+  const allowed = new Set(['other\0m'])
+  assert.equal(pickerGroups(groups, null, 'unavailable', null), groups)
+  assert.deepEqual(keys(pickerGroups(groups, other, 'unavailable', allowed)), ['other/m'])
+  assert.deepEqual(keys(pickerGroups(groups, route, 'unavailable', allowed)), [])
   assert.equal(groups[0].models.length, 1)
-  await controller.save()
-  assert.deepEqual(models.getSnapshot().value.allowedModels, [other])
-  assert.deepEqual(models.getSnapshot().value.defaultModel, route)
-  controller.dispose()
 })
 
 test('template list ignores stale reads, handles duplicate names and preserves null permissions', async () => {
@@ -463,7 +137,7 @@ test('both locales cover the same fields, model picker and template permissions'
 })
 
 // Minimal React double: enough hook semantics to drive TemplatesManager.
-function mountManager({ store, controller, draftStore, active = true }) {
+function mountManager({ store, controller, draftStore = createDraftStore() }) {
   const { outputFiles } = buildSync({
     entryPoints: [fileURLToPath(new URL('../packages/subagents-silicon-based/src/TemplatesManager.js', import.meta.url))],
     bundle: true, write: false, format: 'cjs', external: ['react', PRIMITIVES_ID], loader: { '.svg': 'text', '.css': 'text' },
@@ -471,7 +145,7 @@ function mountManager({ store, controller, draftStore, active = true }) {
   const hooks = [], effects = [], actions = []
   let index = 0
   const react = {
-    Fragment: Symbol('fragment'), useId: () => 'editor', useEffect() {},
+    Fragment: Symbol('fragment'), useId: () => 'editor', useEffect() {}, useCallback: fn => fn,
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
     useRef: value => hooks[index++] ??= { current: value },
     useSyncExternalStore: (_, read) => read(),
@@ -496,7 +170,7 @@ function mountManager({ store, controller, draftStore, active = true }) {
   const list = { querySelectorAll: () => ['', 'default', 'old'].map(id => ({ dataset: { templateAction: id }, focus: () => actions.push(`return-${id}`) })) }
   function render() {
     index = 0
-    const root = module.exports.TemplatesManager({ active, store, controller, t: key => key, draftStore })
+    const root = module.exports.TemplatesManager({ store, controller, t: key => key, draftStore })
     const nodes = []
     ;(function visit(node) {
       if (!node?.props) return
@@ -504,13 +178,13 @@ function mountManager({ store, controller, draftStore, active = true }) {
       node.children.flat().forEach(visit)
     })(root)
     const dialog = nodes.find(n => n.type === 'dialog')
-    const name = nodes.find(n => n.type === 'input')
+    const name = nodes.find(n => n.type === primitivesStub.Input)
     root.props.ref.current = list
     for (const n of nodes) {
       if (!n.props.ref) continue
       if (n.type === 'dialog') n.props.ref.current = modal
-      else if (n.type === 'input') n.props.ref.current = nameInput
-      else if (n.type === 'button') n.props.ref.current = { focus: () => actions.push('focus-confirm') }
+      else if (n.type === primitivesStub.Input) n.props.ref.current = nameInput
+      else if (n.type === primitivesStub.Button) n.props.ref.current = { focus: () => actions.push('focus-confirm') }
     }
     for (const effect of effects.splice(0)) effect()
     return { dialog, name, nodes, actions, button: key => nodes.find(n => (n.type === 'button' || n.type === primitivesStub.Button) && n.children[0] === key).props }
@@ -545,6 +219,12 @@ test('新建/编辑弹框：保留列表、校验、忙锁定、取消、焦点�
   assert.equal(writes.length, 0)
 
   opened.name.props.onChange({ target: { value: 'New' } })
+  const picker = opened.nodes.find(n => n.props.useDocumentPortal).props
+  assert.equal(picker.allowed, controller.store.getSnapshot().allowed)
+  picker.onChange(other)
+  models.publish({ value: { enabled: true, allowedModels: [route], defaultModel: route } })
+  assert.equal(render().button('save').disabled, true)
+  models.publish({ value: { enabled: true, allowedModels: [other], defaultModel: route } })
   const desc = opened.nodes.find(n => n.props.id === 'editor-desc')
   assert.equal(desc.props.readOnly, false)
   desc.props.onChange({ target: { value: 'Custom description' } })
@@ -558,6 +238,7 @@ test('新建/编辑弹框：保留列表、校验、忙锁定、取消、焦点�
   assert.equal(render().dialog, undefined)
   assert.equal(writes[0].name, 'New')
   assert.equal(writes[0].description, 'Custom description')
+  assert.deepEqual(writes[0].model, other)
   assert.equal(writes[0].permission, null, '新建子智能体默认继承父会话权限')
   assert.deepEqual(opened.actions.slice(-2), ['close', 'return-'])
 
@@ -569,30 +250,34 @@ test('新建/编辑弹框：保留列表、校验、忙锁定、取消、焦点�
   cancel(render().dialog)
   assert.deepEqual(render().actions.slice(-2), ['close', 'return-old'])
 
-  // 默认项：说明只读，模型失败时其余字段仍保存。
+  // The default template can override the model without changing DSH's global default.
   render().button('tplEdit').onClick()
   const editing = render()
   const fixed = editing.nodes.find(n => n.props.id === 'editor-desc')
   assert.equal(fixed.props.readOnly, true)
   assert.equal(fixed.props.value, 'tplDefaultDescription')
   assert.equal(fixed.props.onChange, undefined)
-  const picker = editing.nodes.find(n => n.props.useDocumentPortal).props
-  assert.deepEqual(picker.value, route)
-  assert.equal(picker.allowed, null)
-  picker.onChange(other)
+  const defaultPicker = editing.nodes.find(n => n.props.useDocumentPortal).props
+  assert.equal(defaultPicker.value, null)
+  assert.equal(defaultPicker.allowed, controller.store.getSnapshot().allowed)
+  defaultPicker.onChange(other)
+  models.publish({ status: 'loading' })
+  assert.equal(render().button('save').disabled, true)
+  models.publish({ status: 'ready', value: { enabled: true, allowedModels: [route], defaultModel: route } })
+  assert.equal(render().button('save').disabled, true)
+  await render().button('save').onClick()
+  assert.equal(writes.length, 1)
+  models.publish({ value: { enabled: true, allowedModels: [other], defaultModel: route } })
   editing.nodes.find(n => n.props.id === 'editor-system').props.onChange({ target: { value: 'General prompt' } })
   editing.nodes.find(n => n.props.title === 'avatar_gold').props.onClick()
-  const mutate = models.mutate
-  models.mutate = async () => false
   await render().button('save').onClick()
-  assert.ok(render().nodes.some(n => n.children[0] === 'tplModelFailed'))
   assert.equal(writes[1].systemPrompt, 'General prompt')
   assert.equal(writes[1].avatar, 'gold')
   assert.equal(Object.hasOwn(writes[1], 'description'), false)
-  models.mutate = mutate
-  await render().button('save').onClick()
+  assert.equal(writes[1].id, 'default')
+  assert.deepEqual(writes[1].model, other)
   assert.equal(render().dialog, undefined)
-  assert.deepEqual(models.getSnapshot().value.defaultModel, other)
+  assert.deepEqual(models.getSnapshot().value.defaultModel, route)
 
   // 删除必须经弹框二次确认，忙时锁定，取消不删除。
   const removePending = Promise.withResolvers()
@@ -619,12 +304,34 @@ test('新建/编辑弹框：保留列表、校验、忙锁定、取消、焦点�
   assert.deepEqual(removed, ['old'])
   controller.dispose()
 })
-test('面板卸载或切换再回来保留设置与模板草稿，手动取消才清空', async () => {
-  // Settings controller drafts live in the controller and survive panel unmount.
+
+test('默认模板列表优先展示已选模型，取消不写入，清除后重新跟随 DSH', async () => {
+  const { controller, models } = setup()
+  models.publish({ value: { defaultModel: route, enabled: true, allowedModels: [other] } })
+  const item = { id: 'default', name: '默认子智能体', model: other, permission: null, avatar: 'silver' }
+  const store = {
+    getSnapshot: () => ({ status: 'ready', saving: false, items: [item] }),
+    async update(id, input) { assert.equal(id, item.id); item.model = input.model },
+  }
+  const render = mountManager({ store, controller })
+  const label = () => render().nodes.find(n => n.props.className === 'sbs-tpl-meta').children[0]
+  const picker = () => render().nodes.find(n => n.props.useDocumentPortal).props
+  assert.match(label(), /^other · m/)
+  render().button('tplEdit').onClick()
+  assert.deepEqual(picker().value, other)
+  picker().onChange(null)
+  render().button('tplCancel').onClick()
+  assert.match(label(), /^other · m/)
+  render().button('tplEdit').onClick()
+  picker().onChange(null)
+  await render().button('save').onClick()
+  assert.equal(item.model, null)
+  assert.match(label(), /^p · m/)
+  controller.dispose()
+})
+
+test('面板卸载再回来保留模板草稿，手动取消才清空', () => {
   const { controller } = setup()
-  controller.stageDepth('4')
-  assert.equal(controller.store.getSnapshot().dirty, true)
-  assert.equal(controller.store.getSnapshot().depthText, '4')
   // TemplatesManager local editing draft survives remount via shared draftStore.
   const tplStore = {
     subscribe: () => () => {},
@@ -643,38 +350,8 @@ test('面板卸载或切换再回来保留设置与模板草稿，手动取消�
   assert.equal(draftStore.getSnapshot(), null, 'manual cancel clears shared draft')
   const third = mountManager({ store: tplStore, controller, draftStore })
   assert.equal(third().dialog, undefined)
-  controller.discard()
-  assert.equal(controller.store.getSnapshot().dirty, false)
-
-  // SubagentsPanel unmount must not call controller.discard.
-  const { outputFiles } = buildSync({
-    entryPoints: [fileURLToPath(new URL('../packages/subagents-silicon-based/src/SubagentsPanel.js', import.meta.url))],
-    bundle: true, write: false, format: 'cjs', external: ['react', PRIMITIVES_ID], loader: { '.svg': 'text', '.css': 'text' },
-  })
-  const cleanups = []
-  const react = {
-    createElement: (type, props, ...children) => ({ type, props, children }),
-    useId: () => 'p',
-    useState: initial => [initial, () => {}],
-    useSyncExternalStore: (_, read) => read(),
-    useEffect: (fn) => { cleanups.push(fn()) },
-  }
-  const mod = { exports: {} }
-  vm.runInNewContext(outputFiles[0].text, {
-    module: mod,
-    require: id => id === PRIMITIVES_ID ? { SegmentedTabs: () => null } : react,
-  })
-  let discards = 0
-  const panelController = { discard() { discards++ }, store: { subscribe: () => () => {}, getSnapshot: () => ({ generation: 0 }) } }
-  mod.exports.SubagentsPanel({
-    controller: panelController, templateStore: tplStore, templateDraft: draftStore,
-    t: key => key, useMobile: () => false,
-  })
-  for (const cleanup of cleanups) if (typeof cleanup === 'function') cleanup()
-  assert.equal(discards, 0, 'unmount does not discard settings draft')
+  controller.dispose()
 })
-
-
 }
 
 // ---- 合并自 scripts/test-subagents-templates.mjs ----
@@ -807,6 +484,12 @@ test('前端 store 经相对路径 GET/POST 读写', async t => {
   })
   const store = createTemplateStore()
   await store.load()
+  const model = { provider: 'local', model: 'general' }
+  await store.update('default', { model })
+  await store.load()
+  assert.deepEqual(store.getSnapshot().items[0].model, model)
+  await store.update('default', { model: null })
+  assert.equal(registry.get('default').model, null)
   await store.create({ name: 'C', permission: 'auto-review' })
   const [, item] = store.getSnapshot().items
   await store.update(item.id, { permission: null })
@@ -824,7 +507,10 @@ test('默认子智能体置顶、说明固定、不可删除，重开保留其�
   assert.equal(registry.list()[0].description, DEFAULT_DESCRIPTION)
   await assert.rejects(registry.create({ name: 'default' }), { code: 'duplicate-name' })
   const other = await registry.create({ name: 'Other' })
-  const edited = await registry.update('default', { name: 'General', avatar: 'gold', systemPrompt: 'Help', description: DEFAULT_DESCRIPTION })
+  const model = { provider: 'local', model: 'default-test' }
+  await registry.update('default', { model })
+  await registry.update('default', { name: 'General', avatar: 'gold', systemPrompt: 'Help', description: DEFAULT_DESCRIPTION })
+  await assert.rejects(registry.update('default', { model: { provider: 'local', model: '' } }), { code: 'invalid' })
   await assert.rejects(registry.remove('default'), { code: 'protected' })
   assert.equal((await req(route(registry), { action: 'remove', id: 'default' })).status, 403)
   for (const description of ['改说明', '', null, 42]) {
@@ -837,6 +523,9 @@ test('默认子智能体置顶、说明固定、不可删除，重开保留其�
   assert.deepEqual(reopened.list().map(i => i.id), ['default', other.id])
   assert.equal(reopened.get('default').systemPrompt, 'Help')
   assert.equal(reopened.get('default').avatar, 'gold')
+  assert.deepEqual(reopened.get('default').model, model)
+  await reopened.update('default', { model: null })
+  assert.equal(disk().default.model, null)
   await reopened.dispose()
 })
 
@@ -865,6 +554,7 @@ const route = { provider: 'two', model: 'review' }
 const task = { prompt: 'Check the diff', description: 'Review changes' }
 const reviewer = { id: 'tpl-1', name: 'Reviewer', description: 'review', systemPrompt: 'Literal {{model}}', model: route, permission: 'workspace-write' }
 const other = { id: 'tpl-2', name: 'Writer', description: 'write', systemPrompt: 'Write', model: null, permission: null }
+const customDefault = { ...other, id: 'default', name: 'General' }
 const schema = (required, optional = []) => ({
   type: 'object', required,
   properties: Object.fromEntries([...required, ...optional].map(key => [key, { type: key === 'timeout_ms' ? 'integer' : 'string' }])),
@@ -876,14 +566,17 @@ const schemas = {
   send_message: schema(['agent', 'message']), interrupt_agent: schema(['agent']),
   wait_agent: schema([], ['timeout_ms']), list_agents: schema([]),
 }
-const inherited = Object.entries(schemas).map(([name, parameters]) => ({ name, parameters, output: {}, host: 'independent' }))
+const inherited = Object.entries(schemas).map(([name, parameters]) => ({
+  name, parameters, output: {}, host: 'independent',
+  execute: (args, { agent }) => ({ original: name, args, agentId: agent.id }),
+}))
 
 const scopeSymbol = Symbol('dsh.scope')
 
 function setup(t, { templates = [reviewer, other], allowed, defaultRoute, mode = 'danger-full-access', preset = mode, toolConfigs, globalMaxDepth = 2, withoutLayers = false } = {}) {
   const handlers = new Map()
   const live = new Map()
-  const starts = [], sent = [], interrupted = [], loaded = []
+  const starts = [], loaded = []
   const scopedLayers = new Map()
   const rowConfigs = toolConfigs ?? [
     { name: 'subagent', config: { provider: 'spawn' } },
@@ -907,7 +600,7 @@ function setup(t, { templates = [reviewer, other], allowed, defaultRoute, mode =
       } },
     }
     const value = {
-      id, own, visible, sections, events, inbox: { nextStep: [] }, model: { current: () => parentRoute },
+      id, own, visible, sections, events, model: { current: () => parentRoute },
       session: { id, header, surface: { systemNodes: [] }, append(type, data) { events.push([type, data]) } },
       ctx: {
         [scopeSymbol]: scopeKey,
@@ -933,7 +626,6 @@ function setup(t, { templates = [reviewer, other], allowed, defaultRoute, mode =
   }
   const allFibers = []
   const parent = agent('parent')
-  parent.status = 'running'
   const services = {
     subagentModelSelection: { allowedRoutes: () => allowed, defaultRoute: () => defaultRoute },
     sandboxPolicy: { resolve: () => ({ mode }) },
@@ -941,11 +633,6 @@ function setup(t, { templates = [reviewer, other], allowed, defaultRoute, mode =
       current: () => preset,
       resolve: name => ({ sandbox: name === 'auto' ? 'danger-full-access' : name, approval: name === 'danger-full-access' ? 'never' : 'ask' }),
       set: (session, name) => session.append('permission/preset', { preset: name }),
-    },
-    llm: {
-      listProviders: () => [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }],
-      listModels: async () => [{ id: 'review', name: 'Review' }, { id: 'other', name: 'Other' }],
-      resolveModelInfo: async (provider, model) => ({ id: model, name: 'Name', reasoning: { defaultEffort: 'high', efforts: [{ id: 'high', name: 'High' }] } }),
     },
   }
   const registry = {
@@ -974,15 +661,6 @@ function setup(t, { templates = [reviewer, other], allowed, defaultRoute, mode =
         await emit('agent/created', { agent: child, source: 'startup' })
         return { name: spec.name ?? 'agent-1', childId: child.id }
       },
-      rootOf: () => parent, capacityOf: () => ({ running: 1, limit: 8 }),
-      listDescendants: async () => [
-        { kind: 'child', id: 'one', path: 'a/b', label: 'review', mode: 'continuable' },
-        { kind: 'child', id: 'two', mode: 'one-shot' },
-        { kind: 'diagnostic', id: 'lost', reason: 'corrupt' },
-      ],
-      resolveName: async (_, name) => `id-${name}`,
-      async sendMessage(...args) { sent.push(args); return 'message-id' },
-      interrupt(...args) { interrupted.push(args) },
     },
   }
   const dispose = registerToolsPerAgent(ctx, registry)
@@ -990,12 +668,12 @@ function setup(t, { templates = [reviewer, other], allowed, defaultRoute, mode =
   const call = (name, args = {}, more = {}) => parent.own.get(name).execute(args, {
     agent: parent, signal: new AbortController().signal, rootCallId: 'call', ...more,
   })
-  return { parent, agent, services, handlers, live, emit, starts, sent, interrupted, loaded, call, dispose }
+  return { parent, agent, services, handlers, live, emit, starts, loaded, call, dispose }
 }
 
 test('接管已有和新建会话，遵守预设、作用域和生命周期', async t => {
   const f = setup(t)
-  assert.deepEqual([...f.parent.own.keys()].sort(), [...Object.keys(schemas), 'list_subagent_templates'].sort())
+  assert.deepEqual([...f.parent.own.keys()].sort(), ['list_subagent_templates', 'subagent', 'subagent_fork'])
   assert.equal(f.parent.own.get('subagent').output, inherited[0].output)
   assert.equal(schemas.subagent.properties.template, undefined)
   const chat = f.agent('chat', {}, [])
@@ -1018,9 +696,21 @@ test('接管已有和新建会话，遵守预设、作用域和生命周期', as
   assert.ok([...f.handlers.values()].every(set => !set.size))
 })
 
+test('没有模板覆盖值时原样交还官方委派，移除额外的 template 参数', async t => {
+  const f = setup(t, { templates: [{ ...customDefault, systemPrompt: '' }] })
+  for (const name of ['subagent', 'subagent_fork']) {
+    for (const ref of [undefined, 'default', 'General']) {
+      const args = ref === undefined ? task : { ...task, template: ref }
+      assert.deepEqual(await f.call(name, args), { original: name, args: task, agentId: 'parent' })
+    }
+  }
+  assert.equal(f.starts.length, 0)
+})
+
 test('接管沿用工具行 maxDepth、默认 agentOptions/agentPreset；无法确认行配置时不接管', async t => {
   // maxDepth: 0 disables recursion even when the global default is larger.
   const zero = setup(t, {
+    templates: [customDefault],
     globalMaxDepth: 5,
     toolConfigs: [
       { name: 'subagent', config: { provider: 'spawn', maxDepth: 0, agentPreset: 'minimal' } },
@@ -1040,6 +730,7 @@ test('接管沿用工具行 maxDepth、默认 agentOptions/agentPreset；无法�
 
   // Tool-row agentOptions/agentPreset are fallback defaults; explicit args win.
   const defaults = setup(t, {
+    templates: [customDefault], defaultRoute: route,
     globalMaxDepth: 3,
     toolConfigs: [
       { name: 'subagent', config: { provider: 'spawn', maxDepth: undefined, agentPreset: 'preset-a', agentOptions: { provider: 'cfg', model: 'cfg-model', reasoningEffort: 'low', maxTokens: 512 } } },
@@ -1048,9 +739,17 @@ test('接管沿用工具行 maxDepth、默认 agentOptions/agentPreset；无法�
   await defaults.call('subagent', task)
   assert.equal(defaults.starts[0].maxDepth, 3, 'unset tool maxDepth falls back to global setting')
   assert.equal(defaults.starts[0].agentPreset, 'preset-a')
+  assert.equal(defaults.starts[0].agentOptions.model, 'cfg-model')
   assert.equal(defaults.starts[0].agentOptions.maxTokens, 512)
   assert.equal(defaults.starts[0].agentOptions.reasoningEffort, 'low')
   assert.equal(defaults.parent.own.has('subagent_fork'), false, 'missing fork row config leaves fork untouched')
+
+  const selected = setup(t, {
+    templates: [customDefault], defaultRoute: route,
+    toolConfigs: [{ name: 'subagent', config: { provider: 'spawn', agentOptions: { reasoningEffort: 'low', maxTokens: 128 } } }],
+  })
+  await selected.call('subagent', task)
+  assert.deepEqual(selected.starts[0].agentOptions, { ...route, maxTokens: 128, reasoningEffort: undefined })
 
   // Ambiguous rows or missing layer internals never guess global values.
   const ambiguous = setup(t, {
@@ -1158,7 +857,7 @@ test('冷恢复只取本会话已提交的提示词，忽略继承前缀与已�
 })
 
 test('保留参数校验与取消，不允许缺失、额外或不匹配的委派参数', async t => {
-  const f = setup(t)
+  const f = setup(t, { templates: [customDefault] })
   for (const args of [{}, { ...task, template: {} }, { ...task, childId: 'x' }, { ...task, provider: 'p' }, { ...task, reasoning_effort: 'high' }]) {
     await assert.rejects(f.call('subagent', args))
   }
@@ -1168,74 +867,32 @@ test('保留参数校验与取消，不允许缺失、额外或不匹配的委�
 })
 
 test('模型选择关闭时只允许显式选择父路由，独立新建用默认，继承对话保留父模型', async t => {
-  const f = setup(t, { defaultRoute: route })
+  const f = setup(t, { defaultRoute: route, templates: [customDefault] })
   await assert.rejects(f.call('subagent', { ...task, ...route }), { code: 'MODEL_ROUTE_NOT_ALLOWED' })
   await f.call('subagent', task)
   await f.call('subagent_fork', task)
   await f.call('subagent', { ...task, ...parentRoute, reasoning_effort: 'low' })
   assert.deepEqual(f.starts.map(item => item.agentOptions), [{ ...route, reasoningEffort: undefined }, undefined, { ...parentRoute, reasoningEffort: 'low' }])
   assert.equal(f.loaded.length, 4)
-  assert.equal(await f.call('list_subagent_models'), 'one — One')
-  assert.match(await f.call('list_subagent_models', { provider: 'one' }), /one\/parent/)
 })
 
-test('授权清单同时约束模板、显式路由和按级发现，默认路由独立', async t => {
-  const f = setup(t, { allowed: [route], defaultRoute: parentRoute, templates: [{ ...reviewer, model: parentRoute }] })
+test('默认模板与专用模板共用授权规则，显式指定的已授权模型优先', async t => {
+  const f = setup(t, { allowed: [route], templates: [{ ...customDefault, model: parentRoute, systemPrompt: '' }] })
+  await assert.rejects(f.call('subagent', task), { code: 'MODEL_ROUTE_NOT_ALLOWED' })
+  await assert.rejects(f.call('subagent_fork', { ...task, template: 'default' }), { code: 'MODEL_ROUTE_NOT_ALLOWED' })
+  await f.call('subagent', { ...task, ...route })
+  assert.deepEqual(f.starts.map(item => item.agentOptions.model), ['review'])
+})
+
+test('授权清单同时约束模板和显式路由，默认路由独立', async t => {
+  const f = setup(t, { allowed: [route], defaultRoute: parentRoute, templates: [customDefault, { ...reviewer, model: parentRoute }] })
   for (const name of ['subagent', 'subagent_fork']) {
     await assert.rejects(f.call(name, { ...task, template: reviewer.id }), { code: 'MODEL_ROUTE_NOT_ALLOWED' })
   }
   await assert.rejects(f.call('subagent', { ...task, ...parentRoute }), { code: 'MODEL_ROUTE_NOT_ALLOWED' })
-  await assert.rejects(f.call('list_subagent_models', parentRoute), { code: 'MODEL_ROUTE_NOT_ALLOWED' })
-  assert.equal(await f.call('list_subagent_models'), 'two — Two')
-  assert.equal(await f.call('list_subagent_models', { provider: 'two' }), 'two/review — Review')
-  assert.match(await f.call('list_subagent_models', route), /high \(default\)/)
   await f.call('subagent', task)
   await f.call('subagent', { ...task, ...route, template: reviewer.id })
   assert.deepEqual(f.starts.map(item => item.agentOptions.model), ['parent', 'review'])
-})
-
-test('会话树保留容量和诊断行，消息和中断传递真实发起者', async t => {
-  const f = setup(t)
-  assert.deepEqual(await f.call('list_agents'), { running: 1, limit: 8, agents: [
-    { name: 'lead', description: 'root agent', status: 'running' },
-    { name: 'a/b', description: 'review', status: 'inactive' }, { name: 'lost', status: 'corrupt' },
-  ] })
-  assert.deepEqual(await f.call('send_message', { agent: 'a/b', message: 'hi' }), { messageId: 'message-id' })
-  assert.deepEqual(f.sent[0].slice(0, 3), [f.parent, 'id-a/b', [{ type: 'text', text: 'hi' }]])
-  assert.deepEqual(await f.call('interrupt_agent', { agent: 'a/b' }), { accepted: true })
-  assert.deepEqual(f.interrupted, [['id-a/b', { kind: 'ancestor', agent: f.parent }]])
-})
-
-test('等待收件箱不消费消息，一次程序调用不重复唤醒，超时释放监听', async t => {
-  const f = setup(t)
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  await assert.rejects(f.call('wait_agent', { timeout_ms: 9999 }), { code: 'WAIT_INVALID_TIMEOUT' })
-  f.parent.inbox.nextStep.push({ id: 'one' })
-  assert.deepEqual(await f.call('wait_agent'), { timedOut: false })
-  const next = f.call('wait_agent')
-  t.mock.timers.tick(30000)
-  assert.deepEqual(await next, { timedOut: true })
-  const later = f.call('wait_agent')
-  f.parent.inbox.nextStep.push({ id: 'two' })
-  await f.emit('agent/inbox/inserted', { agent: f.parent })
-  assert.deepEqual(await later, { timedOut: false })
-  assert.equal(f.parent.inbox.nextStep.length, 2)
-  assert.equal(f.handlers.get('agent/inbox/inserted').size, 0)
-})
-
-test('取消、销毁和卸载均结束等待且清除监听', async t => {
-  const f = setup(t)
-  const controller = new AbortController()
-  const pending = f.call('wait_agent', {}, { signal: controller.signal })
-  controller.abort()
-  await assert.rejects(pending, { name: 'AbortError' })
-  const disposed = f.call('wait_agent')
-  await f.emit('agent/disposed', { agent: f.parent })
-  await assert.rejects(disposed, { code: 'WAIT_UNAVAILABLE' })
-  const unloaded = f.call('wait_agent')
-  f.dispose()
-  await assert.rejects(unloaded, /unloaded/)
-  assert.ok([...f.handlers.values()].every(set => !set.size))
 })
 }
 
@@ -1245,7 +902,7 @@ const require = createRequire(import.meta.url)
 const load = name => require(require.resolve(`@deepseek-ai/${name}`, { paths: [process.env.DSH_INSTALL_DIR] }))
 const skip = !process.versions.electron || !process.env.DSH_INSTALL_DIR
 
-test('DSH 0.4.0-alpha.1 真实注册表和预设的加载、执行与卸载', { skip }, async t => {
+test('DSH 真实注册表和预设的加载、执行与卸载', { skip }, async t => {
   const { Context } = load('cordis')
   const { createScope, bindScopeParent } = load('dsh-scope')
   const root = new Context()
@@ -1305,7 +962,7 @@ test('DSH 0.4.0-alpha.1 真实注册表和预设的加载、执行与卸载', { 
   ps.ctx.plugin(load('dsh-tool-subagent-control'), { interrupt: false })
   await setImmediate()
   async function createAgent(id, header = {}, presetKey = preset, deny) {
-    const agent = { id, options: {}, session: { header, surface: { nodes: [], systemNodes: [] } }, inbox: { nextStep: [{ id: 'pending' }] } }
+    const agent = { id, options: {}, model: { current: () => undefined }, session: { header, surface: { nodes: [], systemNodes: [] } }, inbox: { nextStep: [{ id: 'pending' }] } }
     const scope = createScope(root, agent)
     t.after(() => scope.dispose())
     agent.ctx = scope.ctx
@@ -1319,10 +976,15 @@ test('DSH 0.4.0-alpha.1 真实注册表和预设的加载、执行与卸载', { 
   const get = (agent, name = 'subagent') => root.tools.get(name, agent)
   const original = get(existing)
   assert.ok(original)
+  const native = ['list_subagent_models', 'list_agents', 'send_message', 'wait_agent'].map(name => get(existing, name))
   const fiber = root.plugin(plugin)
   await setImmediate()
   assert.ok(get(existing).parameters.properties.template)
   const parent = await createAgent('parent')
+  for (const tool of native) {
+    assert.equal(get(existing, tool.name), tool)
+    assert.equal(get(parent, tool.name), tool)
+  }
   assert.ok(get(parent).parameters.properties.template)
   assert.ok(get(parent, 'subagent_fork').parameters.properties.template)
   assert.equal(get(parent, 'interrupt_agent'), undefined)
@@ -1422,7 +1084,7 @@ test('DSH 0.4.0-alpha.1 真实注册表和预设的加载、执行与卸载', { 
   assert.equal(restored.sections.some(item => item.text === template.systemPrompt), false)
 })
 
-test('实际子会话启动、权限、模型、日志和续聊', { skip, timeout: 10000 }, () => withRuntime(async ({ ctx, mount, create, cwd }) => {
+test('实际子会话启动、权限、模型、日志和续聊', { skip, timeout: 10000 }, t => withRuntime(async ({ ctx, mount, create, cwd }) => {
   const prevHome = process.env.DSH_HOME
   process.env.DSH_HOME = cwd
   try {
@@ -1441,6 +1103,10 @@ test('实际子会话启动、权限、模型、日志和续聊', { skip, timeou
   await mount('tool-subagent-control', { interrupt: false })
   const requests = []
   class LocalAdapter extends load('dsh-llm').LlmAdapter {
+    async resolveModel(provider, model, signal) {
+      const info = await super.resolveModel(provider, model, signal)
+      return model === 'parent' ? { ...info, reasoning: { efforts: [{ id: 'high', name: 'High' }] } } : info
+    }
     async *stream(options) {
       requests.push(options)
       yield { type: 'block-start', index: 0, blockType: 'text' }
@@ -1493,10 +1159,84 @@ test('实际子会话启动、权限、模型、日志和续聊', { skip, timeou
   assert.equal(childStates.at(-1).prompt, fork.systemPrompt)
   assert.equal(childStates.at(-1).mode, 'danger-full-access')
   assert.ok(requests.some(request => request.model === 'parent' && JSON.stringify(request.messages).includes(fork.systemPrompt)))
+  const parentRoute = { provider: 'local', model: 'parent', reasoningEffort: 'high' }
+  agent.model.select(parentRoute)
+  await t.test('分叉指定模板模型后真实请求与续聊均保留所选模型，父会话不随之切换', async () => {
+    const model = { provider: 'local', model: 'fork-review' }
+    const override = await registry.create({ name: 'Fork review', model })
+    const before = requests.length
+    await call('subagent_fork', { name: 'fork-reviewer', description: 'Review', prompt: 'fork-review-task', template: override.id })
+    await ctx.subagents.waitForTreeWork(agent)
+    await registry.update(override.id, { model: null })
+    await call('send_message', { agent: 'fork-reviewer', message: 'fork-review-continue' })
+    await ctx.subagents.waitForTreeWork(agent)
+    const delegated = requests.slice(before).filter(request => JSON.stringify(request.messages).includes('fork-review-task'))
+    assert.deepEqual(delegated.map(request => request.model), [model.model, model.model])
+    assert.ok(delegated.every(request => request.reasoningEffort === undefined))
+    assert.ok(JSON.stringify(delegated[1].messages).includes('fork-review-continue'))
+    assert.deepEqual(agent.model.current(), parentRoute)
+  })
+  await t.test('首轮第一步分叉保留轮次起点和模板，不消费父会话队列或当前步骤', async () => {
+    const early = await create('first-turn', { agentOptions: { provider: 'local', model: 'first' } })
+    const session = early.agent.session
+    const message = id => ({ role: 'user', id, source: { kind: 'user' }, content: [{ type: 'text', text: id }] })
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message('parent-queued')] })
+    session.append('turn/start', { turn: 1 })
+    const cut = session.seq
+    session.append('step/start', { turn: 1, step: 1 })
+    session.append('user/message', message('parent-active'), { surfaceOp: 'append' })
+    let inherited
+    const off = ctx.on('agent/created', ({ agent: child }) => {
+      if (child.session.header.parentSession === session.id) inherited = child.session.inheritedEventCount
+    })
+    try {
+      await ctx.tools.get('subagent_fork', early.agent).execute({
+        description: 'Early fork', prompt: 'child-task', template: fork.id,
+      }, { agent: early.agent, signal })
+      await ctx.subagents.waitForTreeWork(early.agent)
+      assert.equal(inherited, cut)
+      const request = requests.find(item => item.model === 'first' && JSON.stringify(item.messages).includes('child-task'))
+      assert.ok(request)
+      const messages = JSON.stringify(request.messages)
+      assert.ok(messages.includes(fork.systemPrompt))
+      assert.doesNotMatch(messages, /parent-queued|parent-active/)
+    } finally {
+      off()
+      await early.dispose()
+    }
+  })
   ctx.permissionPresets.set(agent.session, 'workspace-write')
   const blocked = await registry.create({ name: 'Blocked', permission: 'danger-full-access' })
   await assert.rejects(call('subagent', { description: 'Blocked', prompt: 'blocked', template: blocked.id }), /exceeds/)
   assert.equal(ctx.subagents.capacityOf(agent).running, 0)
+  const before = requests.length
+  const plain = await call('subagent', { name: 'plain', description: 'Plain', prompt: 'plain delegation', template: 'default' })
+  assert.deepEqual(plain, { kind: 'activation', name: 'plain' })
+  await ctx.subagents.waitForTreeWork(agent)
+  assert.equal(childStates.at(-1).prompt, undefined)
+  const inherited = requests.slice(before).find(request => JSON.stringify(request.messages).includes('plain delegation'))
+  assert.equal(inherited?.model, 'parent')
+  assert.equal(inherited.reasoningEffort, 'high')
+  await t.test('默认模板只设模型时新建和分叉均生效，清除后恢复继承', async () => {
+    const model = { provider: 'local', model: 'general' }
+    await registry.update('default', { model })
+    for (const [tool, name, extra] of [['subagent', 'general-spawn', {}], ['subagent_fork', 'general-fork', { template: 'default' }]]) {
+      const start = requests.length
+      await call(tool, { name, description: 'Default model', prompt: name, ...extra })
+      await ctx.subagents.waitForTreeWork(agent)
+      const request = requests.slice(start).find(item => JSON.stringify(item.messages).includes(name))
+      assert.equal(request?.model, model.model)
+      assert.equal(request.reasoningEffort, undefined)
+      assert.deepEqual(agent.model.current(), parentRoute)
+    }
+    await registry.update('default', { model: null })
+    const start = requests.length
+    await call('subagent', { name: 'general-reset', description: 'Reset', prompt: 'general-reset' })
+    await ctx.subagents.waitForTreeWork(agent)
+    const reset = requests.slice(start).find(item => JSON.stringify(item.messages).includes('general-reset'))
+    assert.equal(reset?.model, 'parent')
+    assert.equal(reset.reasoningEffort, 'high')
+  })
   await registry.update('default', { name: 'General', systemPrompt: 'Default prompt', avatar: 'gold' })
   await call('subagent', { description: 'Fallback', prompt: 'general task' })
   await ctx.subagents.waitForTreeWork(agent)

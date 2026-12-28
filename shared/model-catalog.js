@@ -1,40 +1,13 @@
-// The settings page reads the same Host-generation model catalog as DSH's own
-// model selector. It only changes the optimizer's preference, never a Session.
-export function createModelCatalog(getModels) {
-  let snapshot = { value: null, status: 'idle', error: null }
-  let inflight = null
-  const listeners = new Set()
-
-  function publish(next) {
-    snapshot = next
-    for (const notify of listeners) notify()
-  }
-
-  async function refresh() {
-    publish({ value: snapshot.value, status: 'loading', error: null })
-    try {
-      const response = await getModels()?.catalog?.()
-      if (response?.ok !== true || !Array.isArray(response.value?.groups)) throw new Error('unavailable')
-      publish({ value: response.value, status: 'ready', error: null })
-      return response.value
-    } catch {
-      publish({ value: snapshot.value, status: 'error', error: 'unavailable' })
-      return null
-    }
-  }
-
-  function load() {
-    inflight ??= refresh().finally(() => { inflight = null })
-    return inflight
-  }
-
+// DSH owns discovery, invalidation on reconnect and sharing in-flight requests.
+export function createModelCatalog(directories) {
   return {
-    getSnapshot: () => snapshot,
-    subscribe(notify) {
-      listeners.add(notify)
-      return () => listeners.delete(notify)
+    getSnapshot: () => directories.catalogState.getSnapshot(),
+    subscribe: notify => directories.catalogState.subscribe(notify),
+    async load() {
+      if (directories.catalogState.getSnapshot().status === 'error') await directories.refreshCatalog()
+      const state = await directories.readCatalog()
+      return state.status === 'ready' ? state.value : null
     },
-    load,
   }
 }
 
@@ -49,25 +22,18 @@ function sameModel(left, right) {
   return left === right || left?.provider === right?.provider && left?.model === right?.model
 }
 
-// A fresh `[]` per getSnapshot call would break useSyncExternalStore's
-// snapshot identity check and loop React into a crash while the catalog idle.
-const NO_FAILURES = []
+// Keep idle snapshots stable for useSyncExternalStore.
+const EMPTY = []
 
 function sameSnapshot(left, right) {
   return left !== null && sameModel(left.current, right.current) && left.groups === right.groups
     && left.failures === right.failures && left.status === right.status && left.error === right.error
 }
 
-/**
- * Adapt the shared catalog and one preference into the directory contract
- * consumed by model-picker-silicon-based. Reasoning controls are intentionally
- * absent: the optimizer setting selects a model, not a per-request effort.
- */
+/** Reuse DSH's model objects. Only persist the selected provider and model. */
 export function createModelDirectory(catalog, { readValue, onChange, errorText }) {
   const listeners = new Set()
   let cached = null
-  let groupsSource
-  let groups = []
   let previousProp = normalizeModel(readValue())
   let current = previousProp
   let unsubscribeCatalog = null
@@ -81,18 +47,10 @@ export function createModelDirectory(catalog, { readValue, onChange, errorText }
       current = incoming
     }
     const state = catalog.getSnapshot()
-    if (state.value !== groupsSource) {
-      groupsSource = state.value
-      groups = (state.value?.groups ?? []).map(group => ({
-        ...group,
-        models: group.models.map(({ reasoning, ...model }) => model),
-      }))
-    }
     const next = {
-      current, routable: current === null ? null : groups.some(group =>
-        group.id === current.provider && group.models.some(model => model.id === current.model)),
-      groups,
-      failures: state.value?.failures ?? NO_FAILURES,
+      current,
+      groups: state.value?.groups ?? EMPTY,
+      failures: state.value?.failures ?? EMPTY,
       status: state.status === 'idle' ? 'loading' : state.status,
       pending: null,
       error: state.status === 'error' ? errorText() : null,

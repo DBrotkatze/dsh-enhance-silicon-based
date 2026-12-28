@@ -1,39 +1,36 @@
 import React from 'react'
+import { Button, IconCheckOutlineRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ModelLogo } from './ModelLogo.js'
-import { PickerCheckIcon } from './icons.js'
 import { pickerPreferences } from './preferences.js'
 
 const h = React.createElement
 
 export function ModelList({
   visibleGroups, showHeadings, selectedIndex, activeIndex, highlight, highlightedRef, unsetLabel,
-  anchorName, rowsBusy, chooseModel, initialLoading, showEmpty, hasProviders, t,
-  multiple = false, selectedKeys,
+  anchorName, rowsBusy, chooseModel, initialLoading, showEmpty, hasProviders, t, resolveText,
 }) {
   const { showModelIcons } = React.useSyncExternalStore(pickerPreferences.subscribe, pickerPreferences.getSnapshot)
   const rows = []
   let rowIndex = 0
   function option(label, group, model) {
     const index = rowIndex++
-    const selected = multiple
-      ? Boolean(model) && selectedKeys.has(`${group.id}\0${model.id}`)
-      : index === selectedIndex
-    return h('button', {
+    const selected = index === selectedIndex
+    return h(Button, {
       key: model ? JSON.stringify([group.id, model.id]) : 'unset',
       id: `${anchorName}-row-${index}`,
       ref: index === activeIndex ? highlightedRef : null,
-      type: 'button', role: 'option', tabIndex: -1,
+      variant: 'ghost', role: 'option', tabIndex: -1,
       'aria-selected': selected, 'aria-label': label, disabled: rowsBusy,
       title: model && model.id !== model.name ? `${label} · ${model.id}` : label,
       className: 'lmp-row',
-      'data-sel': selected ? '' : undefined,
       'data-highlight': index === activeIndex && (highlight !== null || !selected) ? '' : undefined,
       onMouseDown: event => event.preventDefault(),
       onClick: () => chooseModel(index),
     },
     showModelIcons && model && h(ModelLogo, { key: 'logo', model, group }),
     h('span', { className: 'lmp-name' }, model ? model.name : label),
-    selected ? h('span', { className: 'lmp-check' }, h(PickerCheckIcon)) : null)
+    model?.badge && resolveText && h(Tag, { tone: model.badge.tone }, resolveText(model.badge.text)),
+    selected ? h('span', { className: 'lmp-check', 'aria-hidden': true }, h(IconCheckOutlineRegular, { size: 16 })) : null)
   }
   if (unsetLabel) rows.push(option(unsetLabel))
   for (const group of visibleGroups) {
@@ -45,7 +42,7 @@ export function ModelList({
 
   return h(
     'div',
-    { className: 'lmp-list', id: `${anchorName}-models`, role: 'listbox', 'aria-label': t('title'), 'aria-multiselectable': multiple || undefined },
+    { className: 'lmp-list scrollable', id: `${anchorName}-models`, role: 'listbox', 'aria-label': t('title') },
     initialLoading ? h('div', { className: 'lmp-status', role: 'status' }, t('loading')) : null,
     showEmpty ? h('div', { className: 'lmp-status', role: 'status' }, t(hasProviders ? 'noResults' : 'empty')) : null,
     ...rows,

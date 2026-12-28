@@ -1,55 +1,12 @@
 import React from 'react'
 import { Input, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { createModelDirectory } from '../../../shared/model-catalog.js'
-import { ModelPicker } from '../../../shared/model-picker/ModelPicker.js'
+import { ModelPreference } from '../../../shared/model-preference.js'
 import {
   CONTEXT_MAX_CHARS_MAX, CONTEXT_MAX_CHARS_MIN, CONTEXT_TURNS_MAX, CONTEXT_TURNS_MIN,
 } from './context-limits.js'
 import styles from './plugin-settings.css'
 
 const h = React.createElement
-
-const PICKER_KEYS = [
-  'title', 'search', 'saving', 'empty', 'noResults', 'reasoning', 'loading',
-  'retry', 'providerFailure', 'failed', 'inUse', 'select', 'providerAccount',
-  'providerDefault', 'all', 'resize', 'back', 'paneUnavailable',
-]
-
-function pickerTranslator(t) {
-  return key => t(`picker.${PICKER_KEYS.includes(key) ? key : 'title'}`)
-}
-
-function ModelControl({ value, onChange, catalog, t, useDocumentPortal, useDocumentViewport, useMobile, useMediaQuery }) {
-  const valueRef = React.useRef(value)
-  valueRef.current = value
-  const onChangeRef = React.useRef(onChange)
-  onChangeRef.current = onChange
-  const directoryRef = React.useRef(null)
-  if (directoryRef.current === null) {
-    directoryRef.current = createModelDirectory(catalog, {
-      readValue: () => valueRef.current,
-      onChange: next => onChangeRef.current(next),
-      errorText: () => t('modelLoadFailed'),
-    })
-  }
-  const directory = directoryRef.current
-  React.useEffect(() => { void catalog.load() }, [catalog])
-  const translate = React.useMemo(() => pickerTranslator(t), [t])
-  return h(ModelPicker, {
-    directory,
-    load: directory.load,
-    select: selection => selection === null ? directory.clear() : directory.select(selection),
-    unsetLabel: t('modelFollow'),
-    variant: 'setting',
-    labelText: t('modelLabel'),
-    locked: false,
-    t: translate,
-    useDocumentPortal,
-    useDocumentViewport,
-    useMobile,
-    useMediaQuery,
-  })
-}
 
 function NumberField({ field, label, hint, min, max, value, onChange, t }) {
   const [text, setText] = React.useState(() => String(value))
@@ -89,7 +46,7 @@ function NumberField({ field, label, hint, min, max, value, onChange, t }) {
 }
 
 /** The plugin's own page settings: left label and hint, right-aligned control. */
-export function PluginSettings({ preferences, catalog, t, useDocumentPortal, useDocumentViewport, useMobile, useMediaQuery }) {
+export function PluginSettings({ preferences, catalog, t, useDocumentPortal, useDocumentViewport, useMobile }) {
   const snapshot = React.useSyncExternalStore(preferences.subscribe, preferences.getSnapshot)
   return h(React.Fragment, null,
     h('style', null, styles),
@@ -98,15 +55,15 @@ export function PluginSettings({ preferences, catalog, t, useDocumentPortal, use
         h('span', { className: 'po-label' }, t('modelLabel')),
         h('p', { className: 'po-hint' }, t('modelHint'))),
       h('div', { className: 'po-model' },
-        h(ModelControl, {
+        h(ModelPreference, {
           value: snapshot.model,
           onChange: model => preferences.set(model),
           catalog,
-          t,
           useDocumentPortal,
           useDocumentViewport,
           useMobile,
-          useMediaQuery,
+          unsetLabel: t('modelFollow'), labelText: t('modelLabel'),
+          loadError: t('modelLoadFailed'), t: key => t(`picker.${key}`),
         }))),
     h('div', { className: 'po-row', 'data-control': 'switch' },
       h('div', { className: 'po-text' },

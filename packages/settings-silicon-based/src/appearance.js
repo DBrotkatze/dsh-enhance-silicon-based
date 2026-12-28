@@ -35,22 +35,20 @@ function icon(name) {
 }
 
 function walk(event, rows) {
-  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
   const { key } = event
-  if (!['Home', 'End', 'ArrowDown', 'ArrowUp'].includes(key)) return
   const step = key === 'ArrowDown' ? 1 : -1
   const next = key === 'Home' ? 0 : key === 'End' ? rows.length - 1
     : (rows.indexOf(event.target) + step + rows.length) % rows.length
   event.preventDefault()
   event.stopPropagation()
   rows[next].focus()
-  return true
 }
 
 // Pure key plan for the submenu panel: Tab / Shift+Tab close the submenu and
 // let focus move naturally without clicking (activating) the focused row.
-export function appearanceKeyPlan(event) {
-  if (!event || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return null
+export function appearanceKeyPlan(event, trigger = false) {
+  if (!event || event.isComposing || event.nativeEvent?.isComposing || event.altKey || event.ctrlKey || event.metaKey) return null
+  if (trigger && event.key === 'ArrowRight') return 'enter'
   if (event.key === 'Tab') return 'close'
   if (event.key === 'ArrowLeft') return 'back'
   if (['Home', 'End', 'ArrowDown', 'ArrowUp'].includes(event.key)) return 'walk'
@@ -198,8 +196,16 @@ function AppearanceGroups({ groups }) {
       onPointerEnter(event) { if (event.pointerType === 'mouse') hover(index) },
       onKeyDown(event) {
         cancelHover()
-        if (open && event.key === 'ArrowLeft') { event.preventDefault(); back() }
-        else if (walk(event, triggers.current)) setOpen(null)
+        const plan = appearanceKeyPlan(event, true)
+        if (plan === 'walk') {
+          walk(event, triggers.current)
+          setOpen(null)
+        } else if (plan === 'enter' || (open && plan === 'back')) {
+          event.preventDefault()
+          event.stopPropagation()
+          if (plan === 'enter') setOpen({ index, enter: true })
+          else back()
+        }
       },
       onClick() { cancelHover(); setOpen({ index, enter: true }) },
     }, icon(key === 'mode' ? 'appearance' : key === 'fontStyle' ? 'font' : key === 'textSize' ? 'textSize' : 'language'),
@@ -242,14 +248,12 @@ function appearanceMenu(ctx, t, preference, fontStyle, selectFontStyle, fontSize
 export function installAppearance(ctx, t) {
   const { slots } = ctx
   const stopFontStyle = installFontStyle(fontCss)
-  if (!slots.entries || !slots.subscribe) return stopFontStyle
   let remove
   function sync() {
     const enabled = menuPreferences.getSnapshot().menu
     if (enabled && !remove) {
       remove = slots.inject('settings.launcher', () => followAccountLauncher(slots, useLauncher => {
-        // DSH 0.3 has no account-row slot. Keep this adapter tied to one launcher
-        // for its full hook lifetime. Preserve its anchor, dialogs and native Menu.
+        // Keep this adapter tied to one launcher for its full hook lifetime.
         return function AppearanceLauncher(props) {
           const theme = props.useTheme(snapshot => snapshot)
           const preference = theme.preference

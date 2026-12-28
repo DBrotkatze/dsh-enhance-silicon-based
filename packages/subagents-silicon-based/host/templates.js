@@ -13,13 +13,14 @@ const TABLE = 'templates'
 // Avatars are stored as variant ids; legacy data URLs are mapped back by payload.
 const AVATAR_IDS = ['silver', 'gold', 'copper', 'titanium', 'graphite']
 const DEFAULT_AVATAR = 'silver'
-const AVATAR_RAW = new Map(AVATAR_IDS.map(id => [
-  id, readFileSync(new URL(`../assets/avatars/${id}.svg`, import.meta.url), 'utf8').trim(),
-]))
+let avatarIdsBySvg
 function avatarIdFromDataUrl(value) {
   try {
-    const payload = decodeURIComponent(value.split(',').slice(1).join(',')).trim()
-    for (const [id, raw] of AVATAR_RAW) if (raw === payload) return id
+    const payload = decodeURIComponent(value.slice(value.indexOf(',') + 1)).trim()
+    avatarIdsBySvg ??= new Map(AVATAR_IDS.map(id => [
+      readFileSync(new URL(`../assets/avatars/${id}.svg`, import.meta.url), 'utf8').trim(), id,
+    ]))
+    return avatarIdsBySvg.get(payload) ?? DEFAULT_AVATAR
   } catch { /* fall through to default */ }
   return DEFAULT_AVATAR
 }
@@ -78,7 +79,7 @@ function readTemplates(records) {
     if (!id || Object.hasOwn(Object.prototype, id) || !isRecord(record) || record.id !== id) continue
     try {
       templates.set(id, normalizeTemplate(id === DEFAULT_ID
-        ? { ...record, model: null, description: DEFAULT_DESCRIPTION }
+        ? { ...record, description: DEFAULT_DESCRIPTION }
         : record, record))
     } catch (error) {
       if (error.code !== 'invalid') throw error
@@ -177,7 +178,6 @@ export function createTemplateRegistry(ctx, options = {}) {
       return enqueue(() => {
         if (!isRecord(input)) throw failure('invalid')
         const existing = requireTemplate(id)
-        if (id === DEFAULT_ID && input.model != null) throw failure('invalid')
         if (id === DEFAULT_ID && input.description !== undefined
           && (typeof input.description !== 'string' || input.description.trim() !== DEFAULT_DESCRIPTION)) {
           throw failure(typeof input.description === 'string' ? 'protected' : 'invalid')

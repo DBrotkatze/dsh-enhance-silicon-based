@@ -42,7 +42,7 @@ var client = (() => {
   __export(main_exports, {
     default: () => main_default
   });
-  var import_react15 = __toESM(__require("react"), 1);
+  var import_react13 = __toESM(__require("react"), 1);
 
   // icon.svg
   var icon_default = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">%0A  <title>子智能体 · 委派</title>%0A  <defs>%0A    <linearGradient id="fork" gradientUnits="userSpaceOnUse" x1="43" y1="37" x2="53" y2="70">%0A      <stop stop-color="%23566875"/>%0A      <stop offset=".24" stop-color="%23bec8cb"/>%0A      <stop offset=".37" stop-color="%23edf0ec"/>%0A      <stop offset=".52" stop-color="%2399a7b0"/>%0A      <stop offset=".67" stop-color="%235e707f"/>%0A      <stop offset="1" stop-color="%23aab7bf"/>%0A    </linearGradient>%0A    <linearGradient id="rim" x1="0" y1="0" x2=".85" y2="1">%0A      <stop stop-color="%236e7d87"/>%0A      <stop offset=".23" stop-color="%23eff0e9"/>%0A      <stop offset=".45" stop-color="%23abb6bd"/>%0A      <stop offset=".72" stop-color="%233b4a58"/>%0A      <stop offset="1" stop-color="%238899a5"/>%0A    </linearGradient>%0A    <radialGradient id="face" cx=".27" cy="-.22" r="1.4">%0A      <stop stop-color="%23a0abb2"/>%0A      <stop offset=".33" stop-color="%23eeeae2"/>%0A      <stop offset=".48" stop-color="%23c9ced0"/>%0A      <stop offset=".66" stop-color="%23788893"/>%0A      <stop offset=".76" stop-color="%23586a78"/>%0A      <stop offset="1" stop-color="%23b2bfc6"/>%0A    </radialGradient>%0A    <linearGradient id="bore" x1="0" y1="0" x2=".55" y2="1">%0A      <stop stop-color="%23475662"/>%0A      <stop offset=".46" stop-color="%237e8d97"/>%0A      <stop offset=".79" stop-color="%23e5e6df"/>%0A      <stop offset="1" stop-color="%23c0c9cd"/>%0A    </linearGradient>%0A    <path id="fork-shape" d="M42.7 35H53.3V37%0A      C53.3 42 55.5 45 60.5 47.8L72 54.1C78.2 57.4 80.7 61.7 80.7 70H70.5%0A      C70.5 66.4 69.6 64.6 66.1 62.7L54.6 56.5Q50.3 54.3 48 51%0A      Q45.7 54.3 41.4 56.5L29.9 62.7C26.4 64.6 25.5 66.4 25.5 70H15.3%0A      C15.3 61.7 17.8 57.4 24 54.1L35.5 47.8C40.5 45 42.7 42 42.7 37Z"/>%0A    <g id="node">%0A      <circle cy="1.5" r="12.6" fill="url(%23rim)" stroke="%234c5c67" stroke-width=".6"/>%0A      <circle cy="-.2" r="11.3" fill="url(%23face)" stroke="url(%23rim)" stroke-width=".8"/>%0A    </g>%0A  </defs>%0A  <use href="%23fork-shape" transform="translate(0 1.8)" fill="%23465661"/>%0A  <use href="%23fork-shape" fill="url(%23fork)" stroke="url(%23rim)" stroke-width=".75"/>%0A  <use href="%23node" transform="translate(20.4 70.5)"/>%0A  <use href="%23node" transform="translate(75.6 70.5)"/>%0A  <g fill-rule="evenodd">%0A    <path fill="url(%23rim)" stroke="%23556570" stroke-width=".55" d="M48 8a17 17 0 1 0 0 34a17 17 0 1 0 0-34Z%0A      M48 17.3a7.7 7.7 0 1 1 0 15.4a7.7 7.7 0 1 1 0-15.4Z"/>%0A    <path fill="url(%23face)" stroke="url(%23rim)" stroke-width=".7" d="M48 8.7a15.9 15.9 0 1 0 0 31.8a15.9 15.9 0 1 0 0-31.8Z%0A      M48 16.3a8.4 8.4 0 1 1 0 16.8a8.4 8.4 0 1 1 0-16.8Z"/>%0A    <path fill="url(%23bore)" d="M48 16.2a8.6 8.6 0 1 0 0 17.2a8.6 8.6 0 1 0 0-17.2Z%0A      M48 18a7.4 7.4 0 1 1 0 14.8a7.4 7.4 0 1 1 0-14.8Z"/>%0A  </g>%0A</svg>%0A';
@@ -51,53 +51,18 @@ var client = (() => {
   var dictionaries = {
     zh: {
       title: "子智能体",
-      description: "设置运行限制、模型和自定义子智能体。",
+      description: "每个模板都可以单独选模型。运行限制、全局默认模型和模型授权在「插件 → 子智能体」中设置。",
       loadingSettings: "正在加载设置…",
-      overridden: "已覆盖",
-      reset: "恢复默认",
-      limitsTitle: "运行限制",
-      maxDepth: "最大递归深度",
-      depthHelpLabel: "最大递归深度说明",
-      depthHelp: "限制 Agent 创建子智能体的递归层级。",
-      depthZero: "禁用子智能体",
-      depthOne: "仅允许主 Agent 创建子智能体",
-      depthOverride: "如果某个工具单独设置了最大递归深度，以该工具的设置为准。",
-      maxActive: "子智能体并行数量上限",
-      capacityHelpLabel: "子智能体并行数量上限说明",
-      capacityHelp: "同一主 Agent 下所有层级同时存活的子智能体总数，不含主 Agent。达到上限时，新的启动请求会被拒绝。",
-      depthInvalid: "需不小于 0 的整数。",
-      capacityInvalid: "需不小于 1 的整数。",
-      modelTitle: "模型授权",
       defaultInherit: "与父 Agent 相同",
-      defaultHint: "也用于未指定模型的新建子智能体。继承对话时沿用父会话模型。",
-      toggle: "允许主会话临时指定模型",
-      toggleOnHint: "临时指定的模型和其他自定义子智能体的模型须在授权清单内。默认子智能体的模型单独设置。",
-      toggleOffHint: "主会话只能显式指定自己的模型。可在「自定义子智能体」中编辑默认子智能体的模型。",
-      allowed: "Agent 可选择的模型",
-      multiCount: "已选 {count} 个模型",
-      required: "至少选择一个模型。",
-      conflict: "设置已在别处更新，请放弃后重试。",
       save: "保存",
       saving: "保存中…",
-      saveFailed: "未保存的修改已保留，请重试。",
-      readOnly: "设置为只读。",
-      unavailable: "插件未加载，暂不可配置。",
-      discard: "放弃修改",
-      loading: "加载模型…",
-      loadFailed: "模型加载失败。",
       retry: "重试",
-      partial: "部分提供方加载失败，仍可移除已保存的模型。",
       unavailableModel: "当前不可用",
-      empty: "暂无可用模型。",
-      tabSettings: "设置",
-      tabTemplates: "自定义子智能体",
       tplTitle: "自定义子智能体",
       tplDefaultName: "默认子智能体",
       tplDefaultBadge: "默认",
       tplDefaultDescription: "通用任务助手。没有更合适的专用子智能体时，用它处理资料整理、分析和日常协助。",
       tplDescFixed: "默认子智能体的说明固定，不能修改。",
-      tplModelConflict: "模型设置已在别处更改，请关闭弹框后重新编辑。",
-      tplModelFailed: "其他信息已保存，默认模型未更新。请重试或重新打开弹框。",
       tplCreate: "新建",
       tplEdit: "编辑",
       tplCreateTitle: "新建子智能体",
@@ -117,9 +82,9 @@ var client = (() => {
       tplDesc: "说明",
       tplSystemPrompt: "系统提示词",
       tplModel: "模型",
-      tplModelHint: "未指定时，新建会话使用默认子智能体的模型，继承对话时使用父会话模型。",
-      tplModelInherit: "使用默认模型",
-      tplUnauthorized: "模型未获授权。请改选模型，或在「设置」中授权并保存。",
+      tplModelHint: "跟随 DSH 设置时，新建会话使用全局默认模型，继承对话时使用父会话模型。",
+      tplModelInherit: "跟随 DSH 设置",
+      tplUnauthorized: "模型未获授权。请改选模型，或在「插件 → 子智能体」中授权并保存。",
       tplPermission: "默认权限",
       tplPermissionInherit: "继承父会话",
       tplPermissionHint: "权限不能高于父会话。自动审查使用 DSH 的 auto 模式。",
@@ -140,67 +105,29 @@ var client = (() => {
       pSaving: "正在保存…",
       pEmpty: "暂无可用模型",
       pNoResults: "没有匹配的模型",
-      pReasoning: "思考强度",
       pLoading: "正在加载模型…",
       pRetry: "重试",
       pProviderFailure: "请检查以下供应商的配置。",
       pFailed: "无法保存模型选择",
-      pInUse: "当前设置暂时无法修改。",
       pProviderAccount: "DeepSeek 账号",
-      pProviderDefault: "默认",
       pAll: "全部供应商",
       pResize: "拖动或用左右方向键调整供应商栏宽度",
       pLoadFailed: "无法加载模型列表，请重试。"
     },
     en: {
       title: "Subagents",
-      description: "Manage limits, models and custom subagents.",
+      description: "Choose a model for each template. Set limits, the global default model and allowed models in Plugins → Subagent.",
       loadingSettings: "Loading settings…",
-      overridden: "Overridden",
-      reset: "Reset to default",
-      limitsTitle: "Limits",
-      maxDepth: "Maximum recursion depth",
-      depthHelpLabel: "About maximum recursion depth",
-      depthHelp: "Limits how many levels of subagents an agent can create.",
-      depthZero: "Disable Subagents",
-      depthOne: "Only the main Agent can create Subagents",
-      depthOverride: "If a tool defines its own maximum recursion depth, that setting takes precedence.",
-      maxActive: "Subagent parallelism limit",
-      capacityHelpLabel: "About the subagent parallelism limit",
-      capacityHelp: "Counts live subagents across all levels under one main agent, excluding the main agent. New starts are rejected at the limit.",
-      depthInvalid: "Whole number ≥ 0.",
-      capacityInvalid: "Whole number ≥ 1.",
-      modelTitle: "Model permissions",
       defaultInherit: "Same as parent agent",
-      defaultHint: "Also used for new subagents without a selected model. Forks inherit the parent model.",
-      toggle: "Allow the parent to request a model for a task",
-      toggleOnHint: "Explicit choices and other custom subagents must use listed models. The default subagent’s model is set separately.",
-      toggleOffHint: "Parents can explicitly request only their own model. Edit the default model under Custom subagents.",
-      allowed: "Models agents may choose",
-      multiCount: "{count} models selected",
-      required: "Select at least one model.",
-      conflict: "Changed elsewhere. Discard and retry.",
       save: "Save",
       saving: "Saving…",
-      saveFailed: "Unsaved changes were kept. Try again.",
-      readOnly: "Settings are read-only.",
-      unavailable: "Load the plugin to configure these settings.",
-      discard: "Discard",
-      loading: "Loading models…",
-      loadFailed: "Failed to load models.",
       retry: "Retry",
-      partial: "Some providers failed to load. You can still remove saved choices.",
       unavailableModel: "Currently unavailable",
-      empty: "No models available.",
-      tabSettings: "Settings",
-      tabTemplates: "Custom subagents",
       tplTitle: "Custom subagents",
       tplDefaultName: "Default subagent",
       tplDefaultBadge: "Default",
       tplDefaultDescription: "General-purpose helper for research, analysis and everyday assistance when no specialist subagent fits.",
       tplDescFixed: "The default subagent’s description is fixed and cannot be changed.",
-      tplModelConflict: "Model settings changed elsewhere. Close this dialog and edit again.",
-      tplModelFailed: "Other changes were saved. Retry the model change or reopen the dialog.",
       tplCreate: "New",
       tplEdit: "Edit",
       tplCreateTitle: "New subagent",
@@ -220,9 +147,9 @@ var client = (() => {
       tplDesc: "Description",
       tplSystemPrompt: "System prompt",
       tplModel: "Model",
-      tplModelHint: "If unset, new sessions use the default subagent’s model. Forks use the parent model.",
-      tplModelInherit: "Use default model",
-      tplUnauthorized: "Choose a different model or authorize this one in Settings and save.",
+      tplModelHint: "With DSH settings, new sessions use the global default model and forks use the parent model.",
+      tplModelInherit: "Use DSH settings",
+      tplUnauthorized: "Choose a different model or authorize this one in Plugins → Subagent and save.",
       tplPermission: "Default permission",
       tplPermissionInherit: "Inherit parent permissions",
       tplPermissionHint: "Permissions cannot exceed the parent session’s. Auto review uses DSH’s auto mode.",
@@ -243,14 +170,11 @@ var client = (() => {
       pSaving: "Saving…",
       pEmpty: "No models available.",
       pNoResults: "No matching models.",
-      pReasoning: "Effort",
       pLoading: "Loading models…",
       pRetry: "Retry",
       pProviderFailure: "Check these providers in Settings.",
       pFailed: "Could not save the model selection.",
-      pInUse: "These settings cannot be changed right now.",
       pProviderAccount: "DeepSeek Account",
-      pProviderDefault: "Default",
       pAll: "All providers",
       pResize: "Drag or use the arrow keys to resize the provider list",
       pLoadFailed: "Could not load models. Try again."
@@ -262,20 +186,28 @@ var client = (() => {
     saving: "pSaving",
     empty: "pEmpty",
     noResults: "pNoResults",
-    reasoning: "pReasoning",
     loading: "pLoading",
     retry: "pRetry",
     providerFailure: "pProviderFailure",
     failed: "pFailed",
-    inUse: "pInUse",
     select: "pSelect",
     providerAccount: "pProviderAccount",
-    providerDefault: "pProviderDefault",
     all: "pAll",
     resize: "pResize"
   };
 
   // ../../shared/model-catalog.js
+  function createModelCatalog(directories) {
+    return {
+      getSnapshot: () => directories.catalogState.getSnapshot(),
+      subscribe: (notify) => directories.catalogState.subscribe(notify),
+      async load() {
+        if (directories.catalogState.getSnapshot().status === "error") await directories.refreshCatalog();
+        const state = await directories.readCatalog();
+        return state.status === "ready" ? state.value : null;
+      }
+    };
+  }
   function normalizeModel(value) {
     if (value === null || value === void 0) return null;
     if (typeof value !== "object" || typeof value.provider !== "string" || !value.provider || typeof value.model !== "string" || !value.model) return null;
@@ -284,15 +216,13 @@ var client = (() => {
   function sameModel(left, right) {
     return left === right || left?.provider === right?.provider && left?.model === right?.model;
   }
-  var NO_FAILURES = [];
+  var EMPTY = [];
   function sameSnapshot(left, right) {
     return left !== null && sameModel(left.current, right.current) && left.groups === right.groups && left.failures === right.failures && left.status === right.status && left.error === right.error;
   }
   function createModelDirectory(catalog, { readValue, onChange, errorText }) {
     const listeners2 = /* @__PURE__ */ new Set();
     let cached = null;
-    let groupsSource;
-    let groups = [];
     let previousProp = normalizeModel(readValue());
     let current = previousProp;
     let unsubscribeCatalog = null;
@@ -306,18 +236,10 @@ var client = (() => {
         current = incoming;
       }
       const state = catalog.getSnapshot();
-      if (state.value !== groupsSource) {
-        groupsSource = state.value;
-        groups = (state.value?.groups ?? []).map((group) => ({
-          ...group,
-          models: group.models.map(({ reasoning, ...model }) => model)
-        }));
-      }
       const next = {
         current,
-        routable: current === null ? null : groups.some((group) => group.id === current.provider && group.models.some((model) => model.id === current.model)),
-        groups,
-        failures: state.value?.failures ?? NO_FAILURES,
+        groups: state.value?.groups ?? EMPTY,
+        failures: state.value?.failures ?? EMPTY,
         status: state.status === "idle" ? "loading" : state.status,
         pending: null,
         error: state.status === "error" ? errorText() : null
@@ -361,383 +283,89 @@ var client = (() => {
   }
 
   // src/settings.js
-  var LIMITS_NS = "subagent";
   var MODELS_NS = "subagent-model-selection-settings";
   function routeKey(route) {
     return `${route.provider}\0${route.model}`;
   }
-  function routeMap(routes) {
-    return new Map(routes.filter(Boolean).map((route) => [routeKey(route), route]));
-  }
-  function readModels(snapshot2) {
-    const value = snapshot2.value;
-    return {
-      revision: snapshot2.revision,
-      enabled: value?.enabled === true,
-      routes: routeMap((value?.allowedModels ?? []).map(normalizeModel)),
-      defaultRoute: normalizeModel(value?.defaultModel)
-    };
-  }
-  function sameRoute(left, right) {
-    return left === right || left?.provider === right?.provider && left?.model === right?.model;
-  }
-  function sameModels(left, right) {
-    return left.enabled === right.enabled && sameRoute(left.defaultRoute, right.defaultRoute) && left.routes.size === right.routes.size && [...left.routes.keys()].every((key) => right.routes.has(key));
-  }
-  function limitField(snapshot2, field, edit) {
-    const stored = Object.hasOwn(snapshot2.user ?? {}, field);
-    const accepted = String(snapshot2.value?.[field] ?? "");
-    if (!edit) return { text: accepted, overridden: stored, invalid: false };
-    const { text, clear } = edit;
-    const reset = clear || !text.trim();
-    const value = Number(text);
-    const invalid = !reset && (!Number.isSafeInteger(value) || Object.is(value, -0) || value < (field === "maxDepth" ? 0 : 1));
-    return { text, overridden: !reset && !invalid, invalid };
-  }
-  function createCatalog(getModels) {
-    let snapshot2 = { status: "idle", value: null };
-    let request = null;
-    const listeners2 = /* @__PURE__ */ new Set();
-    function publish(status, value) {
-      snapshot2 = { status, value };
-      for (const notify of listeners2) notify();
-    }
-    function load() {
-      if (request) return request;
-      const pending = Promise.resolve().then(async () => {
-        if (request !== pending) return;
-        let value;
-        try {
-          const result = await getModels().catalog();
-          if (result?.ok && Array.isArray(result.value?.groups)) value = result.value;
-        } catch {
-        }
-        if (request !== pending) return;
-        request = null;
-        publish(value ? "ready" : "error", value ?? snapshot2.value);
-      });
-      request = pending;
-      publish("loading", snapshot2.value);
-      return pending;
-    }
-    return {
-      getSnapshot: () => snapshot2,
-      subscribe(listener) {
-        listeners2.add(listener);
-        return () => listeners2.delete(listener);
-      },
-      load,
-      refresh() {
-        request = null;
-        return load();
-      },
-      reset() {
-        request = null;
-        publish("idle", null);
-      },
-      dispose() {
-        request = null;
-        listeners2.clear();
-      }
-    };
-  }
-  function pickerGroups(groups, retained, unavailable, allowed = null) {
-    const remaining = routeMap(retained);
-    const authorized = allowed && routeMap(allowed);
+  function pickerGroups(groups, retained, unavailable, authorized) {
+    if (!authorized && !retained) return groups;
     const byProvider = /* @__PURE__ */ new Map();
+    let missing = retained && (!authorized || authorized.has(routeKey(retained)));
     for (const group of groups) {
       const models = group.models.filter((model) => {
-        const key = routeKey({ provider: group.id, model: model.id });
-        remaining.delete(key);
-        return !authorized || authorized.has(key);
+        if (retained?.provider === group.id && retained.model === model.id) missing = false;
+        return !authorized || authorized.has(routeKey({ provider: group.id, model: model.id }));
       });
       if (models.length) byProvider.set(group.id, { ...group, models });
     }
-    for (const [key, { provider, model }] of remaining) {
-      if (authorized && !authorized.has(key)) continue;
+    if (missing) {
+      const { provider, model } = retained;
       if (!byProvider.has(provider)) byProvider.set(provider, { id: provider, name: provider, models: [] });
       byProvider.get(provider).models.push({ id: model, name: `${provider}/${model} · ${unavailable}` });
     }
     return [...byProvider.values()];
   }
   function createSettingsController(ctx) {
-    const limits = ctx.configForms.get(LIMITS_NS);
     const models = ctx.configForms.get(MODELS_NS);
-    const catalog = createCatalog(() => ctx.get("remote:models"));
     const listeners2 = /* @__PURE__ */ new Set();
-    let limitDraft, modelDraft, cached;
-    let saving = false;
-    let disposed = false;
     let generation = 0;
-    function projection() {
-      const limit = limits.getSnapshot();
-      const model = models.getSnapshot();
-      const limitsReady = limit.status === "ready";
-      const modelsReady = model.status === "ready";
-      const ready = [limit, model].filter((section) => section.status === "ready");
-      const depth = limitField(limit, "maxDepth", limitDraft?.fields.maxDepth);
-      const active = limitField(limit, "maxActiveSubagents", limitDraft?.fields.maxActiveSubagents);
-      const saved = readModels(model);
-      const selected = modelDraft ?? saved;
-      const catalogState = catalog.getSnapshot();
-      const conflicted = !saving && Boolean(limitDraft && limitDraft.revision !== limit.revision || modelDraft && modelDraft.revision !== model.revision);
-      return {
-        generation,
-        limitsReady,
-        modelsReady,
-        loading: limit.status === "loading" || model.status === "loading",
-        modelsPending: model.status === "loading" || saving && Boolean(modelDraft),
-        writable: ready.length > 0 && ready.every((section) => section.writable),
-        depthText: depth.text,
-        depthInvalid: depth.invalid,
-        depthOverridden: depth.overridden,
-        activeText: active.text,
-        activeInvalid: active.invalid,
-        activeOverridden: active.overridden,
-        enabled: selected.enabled,
-        routes: [...selected.routes.values()],
-        savedDefault: saved.defaultRoute,
-        modelRevision: model.revision,
-        defaultWritable: modelsReady && model.writable,
-        retainedRoutes: [...saved.routes.values(), ...selected.routes.values()],
-        // Templates are separate writes. Only persisted permissions apply to them.
-        allowed: modelsReady && saved.enabled ? [...saved.routes.values()] : null,
-        dirty: Boolean(limitsReady && limitDraft || modelsReady && modelDraft),
-        invalid: conflicted || limitsReady && (depth.invalid || active.invalid) || modelsReady && selected.enabled && !selected.routes.size,
-        saving,
-        conflicted,
-        failed: Boolean(limitDraft?.failed || modelDraft?.failed),
-        catalogStatus: catalogState.status,
-        groups: catalogState.value?.groups ?? [],
-        catalogFailures: catalogState.value?.failures ?? []
-      };
-    }
-    const store = {
-      getSnapshot: () => cached ??= projection(),
-      subscribe(listener) {
-        listeners2.add(listener);
-        return () => listeners2.delete(listener);
-      }
-    };
-    function publish() {
+    let cached;
+    function publish2() {
       cached = void 0;
       for (const listener of listeners2) listener();
     }
-    function canEdit(scope) {
-      const state = store.getSnapshot();
-      return !disposed && !saving && state.writable && scope.getSnapshot().status === "ready";
-    }
-    function stageLimit(field, text, clear = false) {
-      if (!canEdit(limits)) return;
-      const snapshot2 = limits.getSnapshot();
-      limitDraft ??= { revision: snapshot2.revision, fields: {} };
-      limitDraft.failed = false;
-      if (clear ? !Object.hasOwn(snapshot2.user ?? {}, field) : text === String(snapshot2.value?.[field] ?? "")) {
-        delete limitDraft.fields[field];
-      } else {
-        limitDraft.fields[field] = { text, clear };
-      }
-      if (!Object.keys(limitDraft.fields).length) limitDraft = void 0;
-      publish();
-    }
-    function editModels(edit) {
-      if (!canEdit(models)) return false;
-      modelDraft ??= readModels(models.getSnapshot());
-      edit(modelDraft);
-      modelDraft.failed = false;
-      if (sameModels(modelDraft, readModels(models.getSnapshot()))) modelDraft = void 0;
-      publish();
-      return true;
-    }
-    function discard() {
-      if (saving || disposed) return;
-      limitDraft = modelDraft = void 0;
-      publish();
-    }
-    async function saveDefault(value, revision, connection) {
-      const snapshot2 = models.getSnapshot();
-      const route = normalizeModel(value);
-      if (disposed || saving || connection !== generation || snapshot2.status !== "ready" || !snapshot2.writable || !route && value !== null) return false;
-      const before = readModels(snapshot2);
-      if (sameRoute(route, before.defaultRoute)) return true;
-      if (revision !== snapshot2.revision) return false;
-      saving = true;
-      publish();
-      try {
-        const op = route === null ? { op: "unset", path: ["defaultModel"] } : { op: "set", path: ["defaultModel"], value: route };
-        const accepted = await models.mutate([op], revision);
-        if (!accepted || disposed || connection !== generation) return false;
-        const after = readModels(models.getSnapshot());
-        if (!sameRoute(after.defaultRoute, route)) return false;
-        if (modelDraft?.revision === revision && sameModels({ ...before, defaultRoute: route }, after)) {
-          modelDraft.revision = after.revision;
-          modelDraft.defaultRoute = route;
-        }
-        return true;
-      } finally {
-        if (!disposed && connection === generation) {
-          saving = false;
-          observe();
-        }
-      }
-    }
-    function observe() {
-      const limit = limits.getSnapshot();
-      const model = models.getSnapshot();
-      if (!saving) {
-        if (limit.status !== "ready") limitDraft = void 0;
-        if (model.status !== "ready" || modelDraft && sameModels(modelDraft, readModels(model))) modelDraft = void 0;
-        if (limitDraft && limit.revision !== limitDraft.revision && Object.entries(limitDraft.fields).every(([field, edit]) => {
-          if (edit.clear || !edit.text.trim()) return !Object.hasOwn(limit.user ?? {}, field);
-          return !limitField(limit, field, edit).invalid && limit.value?.[field] === Number(edit.text);
-        })) limitDraft = void 0;
-      }
-      publish();
-    }
-    async function save() {
-      const state = store.getSnapshot();
-      if (disposed || saving || !state.writable || !state.dirty || state.invalid) return;
-      const current = generation;
-      const writes = [];
-      if (limitDraft && state.limitsReady) {
-        const ops = Object.entries(limitDraft.fields).map(([field, { text, clear }]) => clear || !text.trim() ? { op: "unset", path: [field] } : { op: "set", path: [field], value: Number(text) });
-        writes.push({ scope: limits, draft: limitDraft, ops });
-      }
-      if (modelDraft && state.modelsReady) {
-        const ops = [
-          { op: "set", path: ["enabled"], value: state.enabled },
-          { op: "set", path: ["allowedModels"], value: state.routes }
-        ];
-        writes.push({ scope: models, draft: modelDraft, ops });
-      }
-      saving = true;
-      for (const { draft } of writes) draft.failed = false;
-      publish();
-      const results = await Promise.allSettled(writes.map(async ({ scope, draft, ops }) => {
-        if (current === generation) return scope.mutate(ops, draft.revision);
-      }));
-      if (current !== generation) return;
-      writes.forEach(({ scope, draft }, index) => {
-        const accepted = results[index].status === "fulfilled" && results[index].value;
-        if (scope === limits && accepted) limitDraft = void 0;
-        else if (scope === models && sameModels(draft, readModels(models.getSnapshot()))) modelDraft = void 0;
-        else draft.failed = true;
-      });
-      saving = false;
-      observe();
-    }
-    const offCatalog = catalog.subscribe(publish);
-    const offLimits = limits.subscribe(observe);
-    const offModels = models.subscribe(observe);
+    const unsubscribe = models.subscribe(publish2);
     return {
-      store,
-      catalog,
-      discard,
-      save,
-      saveDefault,
-      refreshCatalog() {
-        if (!disposed) return catalog.refresh();
+      catalog: createModelCatalog(ctx.modelDirectories),
+      store: {
+        subscribe(listener) {
+          listeners2.add(listener);
+          return () => listeners2.delete(listener);
+        },
+        getSnapshot() {
+          if (cached) return cached;
+          const { status, value } = models.getSnapshot();
+          cached = {
+            generation,
+            modelsPending: status === "loading",
+            savedDefault: normalizeModel(value?.defaultModel),
+            allowed: status === "ready" && value?.enabled === true ? new Set((value.allowedModels ?? []).map(normalizeModel).filter(Boolean).map(routeKey)) : null
+          };
+          return cached;
+        }
       },
       resetConnection() {
-        if (disposed) return;
         generation++;
-        saving = false;
-        limitDraft = modelDraft = void 0;
-        catalog.reset();
-      },
-      stageDepth(text) {
-        stageLimit("maxDepth", text);
-      },
-      stageActive(text) {
-        stageLimit("maxActiveSubagents", text);
-      },
-      resetLimit(field) {
-        if (field === "maxDepth" || field === "maxActiveSubagents") {
-          stageLimit(field, String(limits.getSnapshot().base?.[field] ?? ""), true);
-        }
-      },
-      toggleEnabled() {
-        editModels((draft) => {
-          draft.enabled = !draft.enabled;
-        });
-      },
-      toggleRoute(value) {
-        const route = normalizeModel(value);
-        if (!route || !store.getSnapshot().enabled) return;
-        editModels((draft) => {
-          const key = routeKey(route);
-          if (draft.routes.has(key)) draft.routes.delete(key);
-          else draft.routes.set(key, route);
-        });
+        publish2();
       },
       dispose() {
-        disposed = true;
-        generation++;
-        offCatalog();
-        offLimits();
-        offModels();
-        catalog.dispose();
+        unsubscribe();
         listeners2.clear();
       }
     };
   }
 
   // src/SubagentsPanel.js
-  var import_react14 = __toESM(__require("react"), 1);
-  var import_client3 = __require("@deepseek-ai/dsh-client-ui-primitives/client");
+  var import_react12 = __toESM(__require("react"), 1);
 
-  // src/SubagentsSettings.js
+  // src/TemplatesManager.js
   var import_react11 = __toESM(__require("react"), 1);
-  var import_client = __require("@deepseek-ai/dsh-client-ui-primitives/client");
+  var import_client6 = __require("@deepseek-ai/dsh-client-ui-primitives/client");
 
   // ../../shared/model-picker/ModelPicker.js
-  var import_react10 = __toESM(__require("react"), 1);
-
-  // ../../shared/model-picker/icons.js
-  var import_react = __toESM(__require("react"), 1);
-  var h = import_react.default.createElement;
-  function PickerCheckIcon() {
-    return h(
-      "svg",
-      { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true },
-      h("path", {
-        d: "M3 8.5l3.2 3.2L13 4.8",
-        stroke: "currentColor",
-        strokeWidth: 1.5,
-        strokeLinecap: "round",
-        strokeLinejoin: "round"
-      })
-    );
-  }
-  function PickerSearchIcon() {
-    return h(
-      "svg",
-      { width: 18, height: 18, viewBox: "0 0 18 18", fill: "none", "aria-hidden": true },
-      h("circle", { cx: 8, cy: 8, r: 5, stroke: "currentColor", strokeWidth: 1.4 }),
-      h("path", { d: "M11.6 11.6L15.5 15.5", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" })
-    );
-  }
+  var import_react9 = __toESM(__require("react"), 1);
+  var import_client5 = __require("@deepseek-ai/dsh-client-ui-primitives/client");
 
   // ../../shared/model-picker/keyboard.js
   var isComposing = (event) => event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229;
-  function stepEffort(event, nearestIndex, effortMax, commitEffort) {
-    const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
-    if (!keys.includes(event.key) || isComposing(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    let next = nearestIndex;
-    if (event.key === "ArrowLeft" || event.key === "ArrowDown" || event.key === "PageDown") next -= 1;
-    else if (event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "PageUp") next += 1;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = effortMax;
-    commitEffort(Math.max(0, Math.min(effortMax, next)));
-  }
 
   // ../../shared/model-picker/ModelList.js
-  var import_react3 = __toESM(__require("react"), 1);
+  var import_react2 = __toESM(__require("react"), 1);
+  var import_client2 = __require("@deepseek-ai/dsh-client-ui-primitives/client");
 
   // ../../shared/model-picker/ModelLogo.js
-  var import_react2 = __toESM(__require("react"), 1);
+  var import_react = __toESM(__require("react"), 1);
+  var import_client = __require("@deepseek-ai/dsh-client-ui-primitives/client");
 
   // ../../shared/model-picker/logos.js
   var MODEL_LOGOS = {
@@ -767,7 +395,7 @@ var client = (() => {
   };
 
   // ../../shared/model-picker/ModelLogo.js
-  var h2 = import_react2.default.createElement;
+  var h = import_react.default.createElement;
   var STEP_BRAND = /^(?:step(?:[-_ ]?fun(?:[-_ ]?ai)?)?|阶跃星辰)$/i;
   var MODEL_LOGO_RULES = [
     // 商汤小浣熊 models carry the platform suffix in their name (e.g.
@@ -810,42 +438,29 @@ var client = (() => {
       const logo = MODEL_LOGOS[slug];
       if (logo !== void 0) return logo;
     }
-    return STEP_BRAND.test(group?.id?.trim()) || STEP_BRAND.test(group?.displayName?.trim()) ? MODEL_LOGOS.stepfun : null;
-  }
-  function PlaceholderLogo() {
-    return h2(
-      "svg",
-      { viewBox: "0 0 16 16", fill: "none", "aria-hidden": true },
-      h2("rect", {
-        x: 2.2,
-        y: 2.2,
-        width: 11.6,
-        height: 11.6,
-        rx: 3.4,
-        stroke: "currentColor",
-        strokeWidth: 1.2,
-        opacity: 0.5
-      }),
-      h2("circle", { cx: 8, cy: 8, r: 2.1, fill: "currentColor", opacity: 0.5 })
-    );
+    return STEP_BRAND.test(group?.id?.trim()) || STEP_BRAND.test(group?.name?.trim()) ? MODEL_LOGOS.stepfun : null;
   }
   function ModelLogo({ model, group }) {
     const logo = matchModelLogo(model.name, model.id, group);
-    if (logo === null) return h2("span", { className: "lmp-logo", "data-generic": "" }, h2(PlaceholderLogo));
-    return h2(
-      "span",
-      { className: "lmp-logo", style: logo.color === null ? void 0 : { color: logo.color } },
-      h2(
-        "svg",
-        { viewBox: logo.viewBox, fill: "currentColor", "aria-hidden": true },
-        logo.paths.map((d, index) => h2("path", { key: index, d }))
-      )
-    );
+    return h("span", {
+      className: "lmp-logo",
+      "aria-hidden": true,
+      "data-generic": logo ? void 0 : "",
+      style: { display: "inline-flex", flex: "none", color: logo ? logo.color : "var(--dsw-alias-label-tertiary)" }
+    }, logo ? h("svg", {
+      width: 16,
+      height: 16,
+      viewBox: logo.viewBox,
+      fill: "currentColor",
+      "aria-hidden": true
+    }, logo.paths.map((d, index) => h("path", { key: index, d }))) : h(import_client.IconDataOutlineRegular, { size: 16 }));
   }
 
   // ../../shared/model-picker/preferences.js
   var ICONS_KEY = "dsh.silicon-based.model-picker.show-icons";
   var RAIL_WIDTH_KEY = "dsh.silicon-based.model-picker.rail-width";
+  var LOCAL_CHANGE = "dsh.silicon-based.model-picker.change";
+  var source = /* @__PURE__ */ Symbol();
   var RAIL_WIDTH_DEFAULT = 176;
   var RAIL_WIDTH_MIN = 110;
   var RAIL_WIDTH_MAX = 360;
@@ -861,8 +476,22 @@ var client = (() => {
   function emit(set) {
     for (const notify of [...set]) notify();
   }
-  function emitUserChange(field) {
-    for (const fn of [...userChangeListeners]) fn(field);
+  function publish(field, value, fromHost) {
+    if (!fromHost) emit(userChangeListeners);
+    window.dispatchEvent?.(new CustomEvent(LOCAL_CHANGE, { detail: { source, field, value, fromHost } }));
+  }
+  function receive({ detail }) {
+    if (!detail || detail.source === source) return;
+    const { field, value, fromHost } = detail;
+    if (field === "showModelIcons" && typeof value === "boolean") {
+      if (snapshot.showModelIcons === value) return;
+      snapshot = { showModelIcons: value };
+      emit(listeners);
+    } else if (field === "railWidth" && Number.isFinite(value)) {
+      railWidthStored = railWidth = clampRailWidth(value);
+      emit(railListeners);
+    } else return;
+    if (!fromHost) emit(userChangeListeners);
   }
   function readRailFromStorage() {
     try {
@@ -907,19 +536,15 @@ var client = (() => {
   }
   var attached = false;
   function syncWindowAttachment() {
-    const need = listeners.size > 0 || railListeners.size > 0;
+    const need = listeners.size > 0 || railListeners.size > 0 || userChangeListeners.size > 0;
     if (need && !attached) {
       attached = true;
-      try {
-        window.addEventListener("storage", onStorage);
-      } catch {
-      }
+      window.addEventListener?.("storage", onStorage);
+      window.addEventListener?.(LOCAL_CHANGE, receive);
     } else if (!need && attached) {
       attached = false;
-      try {
-        window.removeEventListener("storage", onStorage);
-      } catch {
-      }
+      window.removeEventListener?.("storage", onStorage);
+      window.removeEventListener?.(LOCAL_CHANGE, receive);
     }
   }
   var pickerPreferences = {
@@ -956,6 +581,9 @@ var client = (() => {
   function getRailWidthSnapshot() {
     return railWidth;
   }
+  function getStoredRailWidth() {
+    return railWidthStored;
+  }
   function subscribeRailWidth(notify) {
     const wasEmpty = railListeners.size === 0;
     railListeners.add(notify);
@@ -980,11 +608,11 @@ var client = (() => {
       memoryRailOnly = true;
     }
     emit(railListeners);
-    if (!fromHost) emitUserChange("railWidth");
+    publish("railWidth", clamped, fromHost);
   }
 
   // ../../shared/model-picker/ModelList.js
-  var h3 = import_react3.default.createElement;
+  var h2 = import_react2.default.createElement;
   function ModelList({
     visibleGroups,
     showHeadings,
@@ -1000,22 +628,21 @@ var client = (() => {
     showEmpty,
     hasProviders,
     t,
-    multiple = false,
-    selectedKeys
+    resolveText
   }) {
-    const { showModelIcons } = import_react3.default.useSyncExternalStore(pickerPreferences.subscribe, pickerPreferences.getSnapshot);
+    const { showModelIcons } = import_react2.default.useSyncExternalStore(pickerPreferences.subscribe, pickerPreferences.getSnapshot);
     const rows = [];
     let rowIndex = 0;
     function option(label, group, model) {
       const index = rowIndex++;
-      const selected = multiple ? Boolean(model) && selectedKeys.has(`${group.id}\0${model.id}`) : index === selectedIndex;
-      return h3(
-        "button",
+      const selected = index === selectedIndex;
+      return h2(
+        import_client2.Button,
         {
           key: model ? JSON.stringify([group.id, model.id]) : "unset",
           id: `${anchorName}-row-${index}`,
           ref: index === activeIndex ? highlightedRef : null,
-          type: "button",
+          variant: "ghost",
           role: "option",
           tabIndex: -1,
           "aria-selected": selected,
@@ -1023,62 +650,40 @@ var client = (() => {
           disabled: rowsBusy,
           title: model && model.id !== model.name ? `${label} · ${model.id}` : label,
           className: "lmp-row",
-          "data-sel": selected ? "" : void 0,
           "data-highlight": index === activeIndex && (highlight !== null || !selected) ? "" : void 0,
           onMouseDown: (event) => event.preventDefault(),
           onClick: () => chooseModel(index)
         },
-        showModelIcons && model && h3(ModelLogo, { key: "logo", model, group }),
-        h3("span", { className: "lmp-name" }, model ? model.name : label),
-        selected ? h3("span", { className: "lmp-check" }, h3(PickerCheckIcon)) : null
+        showModelIcons && model && h2(ModelLogo, { key: "logo", model, group }),
+        h2("span", { className: "lmp-name" }, model ? model.name : label),
+        model?.badge && resolveText && h2(import_client2.Tag, { tone: model.badge.tone }, resolveText(model.badge.text)),
+        selected ? h2("span", { className: "lmp-check", "aria-hidden": true }, h2(import_client2.IconCheckOutlineRegular, { size: 16 })) : null
       );
     }
     if (unsetLabel) rows.push(option(unsetLabel));
     for (const group of visibleGroups) {
-      if (showHeadings) rows.push(h3("div", { key: `g:${group.id}`, role: "presentation", className: "lmp-group" }, group.displayName));
+      if (showHeadings) rows.push(h2("div", { key: `g:${group.id}`, role: "presentation", className: "lmp-group" }, group.displayName));
       for (const model of group.models) {
         rows.push(option(`${group.displayName} · ${model.name}`, group, model));
       }
     }
-    return h3(
+    return h2(
       "div",
-      { className: "lmp-list", id: `${anchorName}-models`, role: "listbox", "aria-label": t("title"), "aria-multiselectable": multiple || void 0 },
-      initialLoading ? h3("div", { className: "lmp-status", role: "status" }, t("loading")) : null,
-      showEmpty ? h3("div", { className: "lmp-status", role: "status" }, t(hasProviders ? "noResults" : "empty")) : null,
+      { className: "lmp-list scrollable", id: `${anchorName}-models`, role: "listbox", "aria-label": t("title") },
+      initialLoading ? h2("div", { className: "lmp-status", role: "status" }, t("loading")) : null,
+      showEmpty ? h2("div", { className: "lmp-status", role: "status" }, t(hasProviders ? "noResults" : "empty")) : null,
       ...rows
     );
   }
 
   // ../../shared/model-picker/ModelTrigger.js
-  var import_react4 = __toESM(__require("react"), 1);
-  var h4 = import_react4.default.createElement;
-  var mpTrigger = {
-    display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    minWidth: 0,
-    maxWidth: "360px",
-    height: "28px",
-    padding: "0 6px 0 8px",
-    border: "none",
-    borderRadius: "var(--dsw-radius-sm)",
-    background: "transparent",
-    color: "var(--dsw-alias-label-secondary)",
-    fontSize: "13px",
-    lineHeight: "20px",
-    fontWeight: 400,
-    cursor: "pointer"
-  };
-  var mpTriggerLabel = { display: "var(--dsh-composer-model-text-display, block)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-  var mpTriggerEffort = {
-    ...mpTriggerLabel,
-    flexShrink: 1e3,
-    color: "var(--dsw-alias-label-caption)"
-  };
+  var import_react3 = __toESM(__require("react"), 1);
+  var import_client3 = __require("@deepseek-ai/dsh-client-ui-primitives/client");
+  var h3 = import_react3.default.createElement;
+  var labelStyle = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   function ModelTrigger({
     currentModel,
     currentGroup,
-    effortName,
     loading,
     t,
     triggerRef,
@@ -1088,66 +693,56 @@ var client = (() => {
     busy,
     setPanel,
     placeholder,
-    variant = "composer",
     labelText,
     hintId,
-    onKeyDown
+    onKeyDown,
+    composer,
+    effortName,
+    resolveText
   }) {
-    const triggerModel = currentModel ? currentModel.name : placeholder ?? (loading ? t("loading") : t("select"));
-    const triggerTitle = [currentModel && currentGroup.displayName, triggerModel, effortName].filter(Boolean).join(" · ");
-    const setting = variant === "setting";
-    return h4(
-      "button",
+    const { showModelIcons } = import_react3.default.useSyncExternalStore(pickerPreferences.subscribe, pickerPreferences.getSnapshot);
+    const label = currentModel?.name ?? placeholder ?? (loading ? t("loading") : t("select"));
+    const title = [currentModel && currentGroup.displayName, label, effortName].filter(Boolean).join(" · ");
+    const display = composer ? "var(--dsh-composer-model-text-display, block)" : "block";
+    const badge = composer && currentModel?.badge;
+    return h3(
+      import_client3.Button,
       {
-        type: "button",
+        variant: "ghost",
+        size: composer ? "sm" : "md",
         ref: triggerRef,
-        style: {
-          ...mpTrigger,
-          "--lmp-anchor": anchorName,
-          ...setting ? {
-            height: "36px",
-            padding: "0 14px",
-            gap: "12px",
-            maxWidth: "100%",
-            borderRadius: "var(--dsw-radius-md)",
-            background: "var(--dsw-alias-bg-module-platform)",
-            color: "var(--dsw-alias-label-primary)"
-          } : {}
-        },
-        className: setting ? "lmp-trigger lmp-trigger-setting" : "lmp-trigger",
         disabled: locked,
+        className: composer ? "lmp-trigger lmp-trigger-composer" : "lmp-trigger lmp-trigger-setting",
+        style: composer ? { anchorName, maxWidth: 360, color: "var(--dsw-alias-label-secondary)", fontSize: 13, lineHeight: "20px" } : { anchorName, maxWidth: "100%", gap: 12, backgroundColor: "var(--dsw-alias-bg-module-platform)" },
         "aria-haspopup": "dialog",
         "aria-expanded": open,
-        "aria-label": labelText ? `${labelText} ${triggerTitle}` : triggerTitle,
-        "aria-describedby": hintId,
         "aria-busy": busy,
-        title: triggerTitle,
-        onClick: () => setPanel(!open),
+        "aria-label": labelText ? `${labelText} ${title}` : title,
+        "aria-describedby": hintId,
+        title,
+        onClick: (event) => setPanel(!open, event?.detail === 0),
         onKeyDown
       },
-      h4("span", { style: { display: "var(--dsh-composer-model-icon-display, none)", width: 16, height: 16 } }, h4(PlaceholderLogo)),
-      h4("span", { style: mpTriggerLabel }, triggerModel),
-      effortName ? h4("span", { style: mpTriggerEffort }, `· ${effortName}`) : null,
-      h4(
-        "svg",
-        { width: 12, height: 12, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true, style: { flex: "0 0 auto", color: "var(--dsw-alias-label-caption)" } },
-        h4("path", { d: "M4 6l4 4 4-4", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" })
-      )
+      composer && (showModelIcons && currentModel ? h3(ModelLogo, { model: currentModel, group: currentGroup }) : h3("span", { style: { display: "var(--dsh-composer-model-icon-display, none)" } }, h3(import_client3.IconDataOutlineRegular, { size: 16 }))),
+      badge && h3("span", { style: { display, flex: "none" } }, h3(import_client3.Tag, { tone: badge.tone }, resolveText(badge.text))),
+      h3("span", { style: { ...labelStyle, display } }, label),
+      effortName && h3("span", { style: { ...labelStyle, display, flexShrink: 1e3, color: "var(--dsw-alias-label-caption)" } }, `· ${effortName}`),
+      h3(import_client3.IconChevronDownOutlineRegular, { size: 12, style: { flex: "none", color: "var(--dsw-alias-label-caption)", transform: open ? "rotate(180deg)" : void 0 } })
     );
   }
 
   // ../../shared/model-picker/ProviderRail.js
-  var import_react5 = __toESM(__require("react"), 1);
-  var h5 = import_react5.default.createElement;
-  var writeRailWidth = (value) => setRailWidth(value);
+  var import_react4 = __toESM(__require("react"), 1);
+  var import_client4 = __require("@deepseek-ai/dsh-client-ui-primitives/client");
+  var h4 = import_react4.default.createElement;
   function useRailWidth(viewportWidth) {
-    const stored = import_react5.default.useSyncExternalStore(subscribeRailWidth, getRailWidthSnapshot);
-    const [dragW, setDragW] = import_react5.default.useState(null);
-    const resize = import_react5.default.useRef(null);
-    import_react5.default.useEffect(() => {
+    const stored = import_react4.default.useSyncExternalStore(subscribeRailWidth, getRailWidthSnapshot);
+    const [dragW, setDragW] = import_react4.default.useState(null);
+    const resize = import_react4.default.useRef(null);
+    import_react4.default.useEffect(() => {
       setDragW(null);
     }, [stored]);
-    const railW = dragW ?? stored;
+    const railW = dragW ?? (viewportWidth <= 420 && getStoredRailWidth() === null ? RAIL_WIDTH_MIN : stored);
     const setRailW = (next) => setDragW(clampRailWidth(next));
     const panelWidth = Math.max(0, Math.min(520, viewportWidth - 24));
     const railMax = Math.round(Math.max(panelWidth * 0.35, panelWidth - 160));
@@ -1159,25 +754,25 @@ var client = (() => {
   }
   function ProviderRail({ sizing, anchorName, groups, activeRail, chooseRail, t }) {
     const { railWidth: railWidth2, railMin, railMax, canResize, setRailW, resize, boundWidth } = sizing;
-    const providerButton = (id, label) => h5("button", {
+    const providerButton = (id, label) => h4(import_client4.Button, {
       key: JSON.stringify(id),
-      type: "button",
+      size: "sm",
+      variant: "ghost",
       className: "lmp-pnav",
       title: label,
       "aria-pressed": activeRail === id,
-      "data-active": activeRail === id ? "" : void 0,
       onClick: () => chooseRail(id)
-    }, label);
-    return h5(
-      import_react5.default.Fragment,
+    }, h4("span", { className: "lmp-name" }, label));
+    return h4(
+      import_react4.default.Fragment,
       null,
-      h5(
+      h4(
         "div",
-        { className: "lmp-rail", id: `${anchorName}-rail`, role: "group", "aria-label": t("all"), style: { flex: `0 0 ${railWidth2}px` } },
+        { className: "lmp-rail scrollable", id: `${anchorName}-rail`, role: "group", "aria-label": t("all"), style: { flex: `0 0 ${railWidth2}px` } },
         providerButton(null, t("all")),
         groups.map((group) => providerButton(group.id, group.displayName))
       ),
-      h5("div", {
+      h4("div", {
         className: "lmp-resizer",
         role: "separator",
         "aria-orientation": "vertical",
@@ -1202,7 +797,7 @@ var client = (() => {
           next = boundWidth(next);
           if (next === railWidth2) return;
           setRailW(next);
-          writeRailWidth(next);
+          setRailWidth(next);
         },
         onPointerDown: (event) => {
           if (!canResize || event.button !== 0) return;
@@ -1220,7 +815,7 @@ var client = (() => {
           const drag = resize.current;
           if (drag?.pointerId !== event.pointerId) return;
           resize.current = null;
-          if (drag.last !== void 0) writeRailWidth(drag.last);
+          if (drag.last !== void 0) setRailWidth(drag.last);
         }
       })
     );
@@ -1308,7 +903,7 @@ var client = (() => {
     };
     for (const key of fuzzy) {
       const at = key.folded.indexOf(term);
-      if (at === 0) take(FUZZY_PREFIX);
+      if (at === 0) return FUZZY_PREFIX;
       else if (at > 0) take(FUZZY_SUBSTRING);
       else {
         const score = fuzzyNameScore(term, key);
@@ -1320,15 +915,24 @@ var client = (() => {
     }
     return best;
   }
+  var searchKeys = /* @__PURE__ */ new WeakMap();
+  function keysFor(model) {
+    let keys = searchKeys.get(model);
+    if (!keys) {
+      const fuzzy = [];
+      if (model.name) fuzzy.push(prepareKey(model.name));
+      if (model.id && model.id !== model.name) fuzzy.push(prepareKey(model.id));
+      keys = { fuzzy, substring: model.description ? [foldText(model.description)] : [] };
+      searchKeys.set(model, keys);
+    }
+    return keys;
+  }
   function rankModels(models, query) {
     const terms = query.trim().split(/\s+/u).map(foldText).filter((term) => term !== "");
     if (terms.length === 0) return models;
     const ranked = [];
     models.forEach((model, index) => {
-      const fuzzy = [];
-      if (model.name) fuzzy.push(prepareKey(model.name));
-      if (model.id && model.id !== model.name) fuzzy.push(prepareKey(model.id));
-      const substring = model.description ? [foldText(model.description)] : [];
+      const { fuzzy, substring } = keysFor(model);
       let score = 0;
       let matchedAll = true;
       for (const term of terms) {
@@ -1346,15 +950,17 @@ var client = (() => {
   }
 
   // ../../shared/model-picker/selection.js
-  var import_react6 = __toESM(__require("react"), 1);
+  var import_react5 = __toESM(__require("react"), 1);
   var sameModel2 = (selection, provider, model) => selection?.provider === provider && selection.model === model;
   var isSaving = (state) => state.pending !== null || state.status === "selecting";
+  function useDirectoryState(directory) {
+    const subscribe = import_react5.default.useMemo(() => (listener) => directory.subscribe(listener), [directory]);
+    return import_react5.default.useSyncExternalStore(subscribe, () => directory.getSnapshot());
+  }
   function useSelection({ directory, select, locked, t }) {
-    const state = import_react6.default.useSyncExternalStore(
-      (listener) => directory.subscribe(listener),
-      () => directory.getSnapshot()
-    );
-    const [error, setError] = import_react6.default.useState(null);
+    const state = useDirectoryState(directory);
+    const writing = import_react5.default.useRef(false);
+    const [error, setError] = import_react5.default.useState(null);
     const current = state.current;
     const busy = isSaving(state);
     const fail = (reason) => {
@@ -1362,22 +968,19 @@ var client = (() => {
         setError(t("failed"));
         return;
       }
-      if (reason && reason.code === "session/writer-held") {
+      if (reason.code === "session/writer-held") {
         setError(t("inUse"));
         return;
       }
-      const message = reason && reason.message !== void 0 ? reason.message : String(reason);
+      const message = reason.message ?? String(reason);
       setError(`${t("failed")}: ${message}`);
     };
-    const submit = async (provider, model, effort) => {
-      if (locked || isSaving(directory.getSnapshot())) return false;
+    const submit = async (selection) => {
+      if (locked || writing.current || isSaving(directory.getSnapshot())) return false;
+      writing.current = true;
       setError(null);
       try {
-        const result = await select(provider === null ? null : {
-          provider,
-          model,
-          ...effort === void 0 ? {} : { reasoningEffort: effort }
-        });
+        const result = await select(selection);
         if (result?.ok === false) {
           fail(result.error);
           return false;
@@ -1386,493 +989,207 @@ var client = (() => {
       } catch (reason) {
         fail(reason);
         return false;
+      } finally {
+        writing.current = false;
       }
     };
     return { state, current, busy, error, submit, clearError: () => setError(null) };
   }
 
   // ../../shared/model-picker/effort/EffortSlider.js
-  var import_react8 = __toESM(__require("react"), 1);
+  var import_react7 = __toESM(__require("react"), 1);
 
   // ../../shared/model-picker/effort/particles.js
-  var import_react7 = __toESM(__require("react"), 1);
-  var h6 = import_react7.default.createElement;
-  var EFFORT_PARTICLES = [
-    { x: 9, y: 34, opacity: 0.5, duration: 0.8, delay: 0 },
-    { x: 15, y: 62, opacity: 0.35, duration: 0.95, delay: 0.2 },
-    { x: 22, y: 24, opacity: 0.3, duration: 1.15, delay: 0.5 },
-    { x: 30, y: 72, opacity: 0.45, duration: 0.85, delay: 0.1 },
-    { x: 36, y: 42, opacity: 0.28, duration: 1.05, delay: 0.7 },
-    { x: 43, y: 58, opacity: 0.4, duration: 0.75, delay: 0.35 },
-    { x: 49, y: 30, opacity: 0.5, duration: 0.9, delay: 0.15 },
-    { x: 55, y: 68, opacity: 0.26, duration: 1.2, delay: 0.65 },
-    { x: 61, y: 46, opacity: 0.42, duration: 0.8, delay: 0.3 },
-    { x: 67, y: 26, opacity: 0.3, duration: 1.05, delay: 0.8 },
-    { x: 72, y: 64, opacity: 0.36, duration: 0.85, delay: 0.05 },
-    { x: 78, y: 40, opacity: 0.28, duration: 1.1, delay: 0.45 },
-    { x: 84, y: 70, opacity: 0.4, duration: 0.8, delay: 0.25 },
-    { x: 89, y: 30, opacity: 0.26, duration: 1, delay: 0.6 },
-    { x: 94, y: 56, opacity: 0.34, duration: 1.05, delay: 0.35 }
-  ];
-  var effortParticleSize = (x) => Math.round((2.4 + 4.2 * (x / 100)) * 100) / 100;
-  function EffortParticles() {
-    return h6(
-      "div",
-      { className: "lmp-effort-particles", "aria-hidden": "true" },
-      EFFORT_PARTICLES.map((seed, index) => h6("span", {
-        key: `particle:${index}`,
-        className: "lmp-effort-particle",
-        style: {
-          "--lmp-x": `${seed.x}%`,
-          "--lmp-y": `${seed.y}%`,
-          "--lmp-size": `${effortParticleSize(seed.x)}px`,
-          "--lmp-opacity": String(seed.opacity),
-          "--lmp-duration": `${seed.duration}s`,
-          "--lmp-delay": `${-seed.delay}s`
-        }
-      }))
-    );
-  }
+  var import_react6 = __toESM(__require("react"), 1);
+  var h5 = import_react6.default.createElement;
 
   // ../../shared/model-picker/effort/EffortSlider.js
-  var h7 = import_react8.default.createElement;
-  function effortColor(index, count) {
-    if (index < 0) return "var(--dsw-alias-label-secondary)";
-    if (index === count - 1) return "var(--lmp-violet)";
-    const percent = count > 2 ? 100 * index / (count - 2) : 0;
-    return `color-mix(in oklch, var(--lmp-low), var(--lmp-blue) ${percent}%)`;
-  }
-  function EffortSlider({
-    t,
-    efforts,
-    effortKey,
-    nearestIndex,
-    shownPos,
-    hasDefaultStop,
-    effortLabel,
-    disabled,
-    topLabel,
-    isMaxLevel,
-    playPeak,
-    dragging,
-    setDragging,
-    previewEffort,
-    snapEffort,
-    cancelEffort,
-    commitEffort
-  }) {
-    const effortMax = efforts.length - 1;
-    const offset = hasDefaultStop ? 1 : 0;
-    const effortFrac = effortMax > 0 ? shownPos / effortMax : 1;
-    const fillWidth = effortFrac === 0 ? "0px" : effortFrac === 1 ? "100%" : `calc(var(--lmp-inset) + (100% - 2 * var(--lmp-inset)) * ${effortFrac})`;
-    return h7(
-      "div",
-      {
-        className: "lmp-effort",
-        style: { "--lmp-tone": effortColor(nearestIndex - offset, efforts.length - offset) }
-      },
-      h7(
-        "div",
-        { className: "lmp-effort-head" },
-        h7("span", { className: "lmp-effort-label" }, t("reasoning")),
-        h7(
-          "span",
-          { className: "lmp-effort-value", title: effortLabel, "data-max": topLabel ? "" : void 0 },
-          h7("span", { className: "lmp-effort-name", key: effortLabel, dir: "auto" }, effortLabel),
-          topLabel ? h7("svg", {
-            className: "lmp-effort-spark",
-            width: 12,
-            height: 12,
-            viewBox: "0 0 16 16",
-            fill: "currentColor",
-            "aria-hidden": true
-          }, h7("path", {
-            d: "M6.5 2.5Q7.3 7.7 12.5 8.5Q7.3 9.3 6.5 14.5Q5.7 9.3 .5 8.5Q5.7 7.7 6.5 2.5Z M13 0Q13.3 2.7 16 3Q13.3 3.3 13 6Q12.7 3.3 10 3Q12.7 2.7 13 0Z"
-          })) : null
-        )
-      ),
-      h7(
-        "div",
-        {
-          className: "lmp-effort-bar",
-          "data-max": isMaxLevel ? "" : void 0,
-          "data-peak": playPeak ? "" : void 0,
-          "data-dragging": dragging ? "" : void 0,
-          style: { "--lmp-frac": String(effortFrac), "--lmp-fill-width": fillWidth }
-        },
-        h7("div", { className: "lmp-effort-glow", "aria-hidden": "true" }),
-        h7("div", { className: "lmp-effort-fill" }, isMaxLevel ? h7(EffortParticles) : null),
-        h7(
-          "div",
-          { className: "lmp-effort-dots", "aria-hidden": "true" },
-          efforts.map((level, index) => h7("span", {
-            key: `dot:${level.id}`,
-            className: "lmp-effort-dot",
-            "data-on": index <= nearestIndex ? "" : void 0,
-            style: { left: `calc(var(--lmp-inset) + (100% - 2 * var(--lmp-inset)) * ${effortMax > 0 ? index / effortMax : 1})` }
-          }))
-        ),
-        h7("div", { className: "lmp-effort-thumb" }),
-        h7("input", {
-          key: effortKey,
-          className: "lmp-effort-input",
-          type: "range",
-          min: 0,
-          max: effortMax,
-          step: 0.01,
-          value: shownPos,
-          disabled,
-          "aria-label": t("reasoning"),
-          "aria-valuetext": effortLabel,
-          onChange: (event) => previewEffort(Number(event.target.value)),
-          // Pointer capture keeps the gesture on the track: the browser
-          // maps every move to a fractional value (the 36px thumb gives the
-          // same 18px inset the fill and dots use), so the knob tracks the
-          // cursor exactly and a release outside the bar still settles.
-          onPointerDown: (event) => {
-            if (disabled || event.button !== 0) return;
-            const target = event?.currentTarget;
-            if (target?.setPointerCapture !== void 0) target.setPointerCapture(event.pointerId);
-            setDragging(true);
-          },
-          onPointerUp: snapEffort,
-          onLostPointerCapture: snapEffort,
-          onPointerCancel: cancelEffort,
-          onBlur: snapEffort,
-          onKeyDown: (event) => stepEffort(event, nearestIndex, effortMax, commitEffort)
-        })
-      )
-    );
-  }
+  var h6 = import_react7.default.createElement;
 
   // ../../shared/model-picker/effort/useEffort.js
-  var import_react9 = __toESM(__require("react"), 1);
-  function useEffort({
-    state,
-    currentModel,
-    directory,
-    submit,
-    open,
-    locked,
-    busy,
-    visible,
-    reducedMotion,
-    t
-  }) {
-    const { current, pending } = state;
-    const switchingModel = busy && (!current || !sameModel2(pending, current.provider, current.model));
-    const [draftPos, setDraftPos] = import_react9.default.useState(null);
-    const [dragging, setDragging] = import_react9.default.useState(false);
-    const draftValue = import_react9.default.useRef(null);
-    const [queuedEffort, setQueuedEffort] = import_react9.default.useState(null);
-    const [peakKey, setPeakKey] = import_react9.default.useState(null);
-    const reasoning = currentModel?.reasoning;
-    const levels = reasoning?.efforts ?? [];
-    const hasDefaultStop = levels.length > 0 && reasoning.defaultEffort === void 0;
-    const efforts = hasDefaultStop ? [{ id: void 0, name: t("providerDefault") }, ...levels] : levels;
-    const activeEffort = current?.reasoningEffort ?? reasoning?.defaultEffort;
-    const savedLevel = efforts.find((level) => level.id === activeEffort);
-    const effortName = currentModel ? savedLevel?.name || activeEffort || state.retainedEffort : void 0;
-    const effortKey = JSON.stringify([current?.provider, current?.model, reasoning?.defaultEffort, ...levels.map((level) => level.id)]);
-    const effortLocked = locked || switchingModel;
-    const savingEffort = busy && !switchingModel;
-    const displayedEffort = savingEffort ? pending.reasoningEffort ?? reasoning?.defaultEffort : activeEffort;
-    const effortIndex = Math.max(0, efforts.findIndex((level) => level.id === displayedEffort));
-    const effortMax = Math.max(0, efforts.length - 1);
-    const queued = queuedEffort?.key === effortKey ? queuedEffort : null;
-    const selectedPos = queued?.index ?? effortIndex;
-    const shownPos = Math.min(draftPos ?? selectedPos, effortMax);
-    const nearestIndex = Math.max(0, Math.min(effortMax, Math.round(shownPos)));
-    const shownLevel = efforts[nearestIndex];
-    const shownName = (draftPos !== null || queued || savingEffort) && shownLevel !== void 0 ? shownLevel.name || String(shownLevel.id) : effortName;
-    const atMax = (position) => effortMax > 0 && position === effortMax;
-    const isMaxLevel = atMax(nearestIndex) && (atMax(shownPos) || atMax(selectedPos) || peakKey === effortKey);
-    const playPeak = peakKey === effortKey && isMaxLevel && open && visible && !effortLocked && !reducedMotion;
-    import_react9.default.useLayoutEffect(() => {
-      if (peakKey !== null && !playPeak) setPeakKey(null);
-    }, [peakKey, playPeak]);
-    const enterPeak = (position) => {
-      if (!reducedMotion && !isMaxLevel && atMax(position)) setPeakKey(effortKey);
-    };
-    const previewEffort = (position) => {
-      if (effortLocked || !open || current === null) return;
-      const clamped = Math.max(0, Math.min(effortMax, position));
-      enterPeak(clamped);
-      draftValue.current = clamped;
-      setDraftPos(clamped);
-    };
-    const cancelEffort = () => {
-      draftValue.current = null;
-      setDraftPos(null);
-      setDragging(false);
-    };
-    const snapEffort = () => {
-      const value = draftValue.current;
-      cancelEffort();
-      if (value !== null) commitEffort(Math.round(value));
-    };
-    const commitEffort = (index) => {
-      if (!open || effortLocked || !efforts[index]) return;
-      enterPeak(index);
-      const effort = efforts[index].id;
-      setQueuedEffort(effort === displayedEffort ? null : { key: effortKey, index, effort, waiting: busy });
-    };
-    import_react9.default.useLayoutEffect(() => {
-      cancelEffort();
-      setQueuedEffort(null);
-    }, [effortKey, effortLocked]);
-    import_react9.default.useEffect(() => {
-      if (!queued || effortLocked || busy || !current) return;
-      setQueuedEffort(null);
-      const live = directory.getSnapshot();
-      if (!sameModel2(live.current, current.provider, current.model) || queued.waiting && live.status === "error") return;
-      void submit(current.provider, current.model, queued.effort);
-    }, [queued, busy, effortLocked, directory, current]);
-    return {
-      effortName,
-      cancelEffort,
-      slider: visible && efforts.length > 0 ? {
-        efforts,
-        effortKey,
-        nearestIndex,
-        shownPos,
-        hasDefaultStop,
-        effortLabel: shownName || t("providerDefault"),
-        disabled: !open || effortLocked || effortMax === 0,
-        topLabel: atMax(nearestIndex),
-        isMaxLevel,
-        playPeak,
-        dragging,
-        setDragging,
-        previewEffort,
-        snapEffort,
-        cancelEffort,
-        commitEffort
-      } : null
-    };
-  }
+  var import_react8 = __toESM(__require("react"), 1);
 
   // ../../shared/model-picker/styles/picker.css
-  var picker_default = ".lmp-trigger {\n  anchor-name: var(--lmp-anchor);\n}\n\n.lmp-pop {\n  box-sizing: border-box;\n  position: fixed;\n  position-anchor: var(--lmp-anchor);\n  right: anchor(right, 12px);\n  bottom: calc(anchor(top, 88px) + 8px);\n  left: 12px;\n  top: max(12px, var(--dsh-frame-overlay-top,12px));\n  align-self: safe end;\n  justify-self: safe end;\n  margin: 0;\n  z-index: 1100;\n  display: flex;\n  flex-direction: column;\n  width: min(520px, calc(100vw - 24px));\n  height: min(384px, calc(100dvh - 96px));\n  /* The effort halo spreads past the rounded bottom-right corner of the panel.\n     Keep it a true circle instead of letting the card clip it into a\n     rounded rectangle; the scrolling panes clip their own content. */\n  overflow: visible;\n  border: 0;\n  border-radius: var(--dsw-radius-panel,16px);\n  background: var(--dsw-alias-bg-layer-1);\n  box-shadow: var(--dsw-elevation-prominent);\n  color: var(--dsw-alias-label-primary);\n  --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);\n  --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);\n  transform-origin: 100% 100%;\n  animation: lmp-in .18s cubic-bezier(.16, 1, .3, 1) both;\n}\n\n.lmp-pop[data-leaving] {\n  animation: lmp-out .14s cubic-bezier(.4, 0, 1, 1) both;\n  pointer-events: none;\n}\n\n@keyframes lmp-in {\n  from {\n    opacity: 0;\n    transform: translateY(6px) scale(.97);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes lmp-out {\n  from {\n    opacity: 1;\n    transform: none;\n  }\n  to {\n    opacity: 0;\n    transform: translateY(4px) scale(.98);\n  }\n}\n\n.lmp-search {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--dsw-alias-border-l1);\n}\n\n.lmp-search-icon {\n  flex: none;\n  display: flex;\n  align-items: center;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.lmp-search-icon svg {\n  width: 15px;\n  height: 15px;\n  display: block;\n}\n\n.lmp-search input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: inherit;\n  font-size: 14px;\n  line-height: 20px;\n}\n\n.lmp-body {\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: hidden;\n}\n\n.lmp-rail {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px;\n  min-width: 0;\n  overflow-y: auto;\n}\n\n.lmp-pnav {\n  flex: none;\n  box-sizing: border-box;\n  display: block;\n  width: 100%;\n  padding: 7px 10px;\n  border: none;\n  border-radius: 8px;\n  background: transparent;\n  color: var(--dsw-alias-label-secondary);\n  font-size: 13px;\n  line-height: 18px;\n  text-align: left;\n  cursor: pointer;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n@media (hover: hover) {\n  .lmp-pnav:hover {\n    background: var(--dsw-alias-bg-layer-2);\n  }\n}\n\n.lmp-pnav[data-active] {\n  background: var(--dsw-alias-bg-module-platform);\n  color: var(--dsw-alias-label-primary);\n  font-weight: 600;\n}\n\n.lmp-resizer {\n  flex: 0 0 5px;\n  width: 5px;\n  cursor: col-resize;\n  border-left: 1px solid var(--dsw-alias-border-l1);\n  background: transparent;\n  touch-action: none;\n}\n\n.lmp-resizer[aria-disabled=true] {\n  cursor: default;\n}\n\n@media (hover: hover) {\n  .lmp-resizer:hover {\n    background: var(--dsw-alias-bg-layer-2);\n    border-left-color: var(--dsw-alias-border-l2);\n  }\n}\n\n.lmp-resizer:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: -2px;\n}\n\n.lmp-list {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n}\n\n.lmp-group {\n  padding: 12px 12px 4px;\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: .04em;\n  text-transform: uppercase;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.lmp-row {\n  box-sizing: border-box;\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  border-radius: 9px;\n  background: transparent;\n  color: inherit;\n  font-size: 14px;\n  line-height: 20px;\n  text-align: left;\n  cursor: pointer;\n  transition: background .12s ease;\n}\n\n@media (hover: hover) {\n  .lmp-row:hover {\n    background: var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));\n  }\n}\n\n.lmp-row:active {\n  background: var(--dsw-alias-interactive-bg-hover-solid,var(--dsw-alias-bg-layer-2));\n}\n\n.lmp-row[data-sel] {\n  background: var(--dsw-alias-bg-module-platform);\n}\n\n.lmp-row[data-sel]:hover {\n  background: var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));\n}\n\n.lmp-pop:has(.lmp-search input:focus) .lmp-row[data-highlight] {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: -2px;\n}\n\n.lmp-row:disabled {\n  cursor: default;\n  opacity: .6;\n}\n\n.lmp-saving {\n  font-size: 12px;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.lmp-extra-options {\n  flex: none;\n  padding: 6px 8px 8px;\n  border-top: 0.5px solid var(--dsw-alias-border-l1);\n  border-radius: 0 0 var(--dsw-radius-panel,16px) var(--dsw-radius-panel,16px);\n}\n\n.lmp-detail-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 8px 12px;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l1);\n}\n\n.lmp-back {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 28px;\n  padding: 0 8px;\n  border: none;\n  border-radius: var(--dsw-radius-sm,8px);\n  background: transparent;\n  color: var(--dsw-alias-label-secondary);\n  font-size: 13px;\n  line-height: 20px;\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .lmp-back:hover {\n    background: var(--dsw-alias-bg-layer-2);\n    color: var(--dsw-alias-label-primary);\n  }\n}\n\n.lmp-back:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: -2px;\n}\n\n.lmp-back svg {\n  flex: none;\n  width: 14px;\n  height: 14px;\n  display: block;\n}\n\n.lmp-detail-title {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--dsw-alias-label-primary);\n  font-size: 13px;\n  font-weight: 600;\n  line-height: 20px;\n}\n\n.lmp-detail-body {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 6px 8px 10px;\n}\n\n.lmp-extra-fallback {\n  padding: 14px 12px;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 13px;\n  line-height: 20px;\n}\n\n.lmp-name {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.lmp-logo {\n  flex: 0 0 16px;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n  margin-right: -3px;\n  color: var(--dsw-alias-label-secondary);\n  opacity: .92;\n}\n\n.lmp-logo svg {\n  width: 100%;\n  height: 100%;\n  display: block;\n}\n\n.lmp-logo[data-generic] {\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.lmp-check {\n  flex: 0 0 auto;\n  display: flex;\n  color: var(--dsw-alias-brand-primary);\n}\n\n.lmp-status {\n  padding: 14px 12px;\n  font-size: 13px;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.lmp-error {\n  margin: 4px 8px;\n  padding: 6px 10px;\n  max-height: 64px;\n  overflow: auto;\n  overflow-wrap: anywhere;\n  border-radius: 8px;\n  background: var(--dsw-alias-interactive-bg-hover-danger);\n  color: var(--dsw-alias-state-error-primary);\n  font-size: 12px;\n  line-height: 18px;\n}\n\n.lmp-error button {\n  margin-left: 8px;\n  border: none;\n  background: none;\n  color: inherit;\n  text-decoration: underline;\n  cursor: pointer;\n}\n\n@media (pointer: coarse) {\n  .lmp-search input {\n    font-size: 16px;\n  }\n}\n\n@media (max-width: 420px) {\n  .lmp-rail,\n  .lmp-list {\n    padding: 4px;\n  }\n  .lmp-pnav,\n  .lmp-row,\n  .lmp-group {\n    padding-inline: 6px;\n  }\n  .lmp-row {\n    gap: 6px;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .lmp-pop,\n  .lmp-pop[data-leaving] {\n    animation-duration: 1ms;\n  }\n}\n";
-
-  // ../../shared/model-picker/styles/effort.css
-  var effort_default = '.lmp-effort {\n  --lmp-low:var(--dsw-alias-state-success-primary);\n  --lmp-blue:oklch(from var(--dsw-alias-brand-primary) clamp(.6,l,.72) .19 258);\n  --lmp-violet:oklch(from var(--lmp-blue) l .21 298);\n  --lmp-indigo:color-mix(in oklch,var(--lmp-blue),var(--lmp-violet));\n  --lmp-light:light-dark(var(--dsw-alias-bg-layer-1),var(--dsw-alias-label-primary));\n  --lmp-sheen:color-mix(in oklab,var(--lmp-indigo) 68%,var(--lmp-light));\n  --lmp-ramp:var(--lmp-blue),var(--lmp-indigo),var(--lmp-violet);\n  --lmp-gradient:linear-gradient(90deg,var(--lmp-ramp));\n  --lmp-fade:220ms ease;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 14px 12px;\n  border-top: 1px solid var(--dsw-alias-border-l1);\n}\n\n.lmp-effort-head {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  min-width: 0;\n}\n\n.lmp-effort-label {\n  flex: none;\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.lmp-effort-value {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  position: relative;\n  min-width: 0;\n  padding: 0 7px;\n  border-radius: 6px;\n  font-size: 13px;\n  line-height: 20px;\n  font-weight: 600;\n  color: color-mix(in oklab, var(--lmp-tone) 56%, var(--dsw-alias-label-primary));\n  background-color: color-mix(in srgb, var(--lmp-tone) 10%, transparent);\n  transition: color var(--lmp-fade), background-color var(--lmp-fade);\n}\n\n.lmp-effort-value::before {\n  content: "";\n  position: absolute;\n  inset: 0;\n  border-radius: inherit;\n  pointer-events: none;\n  background:\n    linear-gradient(\n      90deg,\n      var(--lmp-blue),\n      transparent);\n  opacity: 0;\n  transition: opacity var(--lmp-fade);\n}\n\n.lmp-effort-value[data-max]::before {\n  opacity: .12;\n}\n\n.lmp-effort-name {\n  position: relative;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.lmp-effort-spark {\n  flex: none;\n  color: var(--lmp-violet);\n}\n\n@media (prefers-reduced-motion: no-preference) {\n  .lmp-effort-name {\n    animation: lmp-effort-enter 160ms ease-out;\n  }\n}\n\n@keyframes lmp-effort-enter {\n  from {\n    opacity: .72;\n    transform: translateY(2px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n.lmp-effort-bar {\n  --lmp-inset:18px;\n  /* The knob gets 1px of overshoot at each end so its round edge always\n     covers the rounded cap of the bar instead of exposing a hairline of track. */\n  --lmp-thumb-inset:17px;\n  --lmp-slide:120ms;\n  position: relative;\n  height: 28px;\n  border-radius: 999px;\n  corner-shape: round;\n  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 13%, var(--dsw-alias-bg-layer-1));\n  box-shadow: inset 0 0 0 .5px var(--dsw-alias-border-l1);\n}\n\n.lmp-effort-bar:has(:focus-visible) {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: -2px;\n}\n\n.lmp-effort-bar[data-dragging] {\n  --lmp-slide:0ms;\n}\n\n.lmp-effort-fill {\n  position: absolute;\n  inset: 0 auto 0 0;\n  border-radius: inherit;\n  width: var(--lmp-fill-width,0);\n  pointer-events: none;\n  overflow: hidden;\n  background-color: var(--lmp-tone);\n  transition: width var(--lmp-slide) ease, background-color var(--lmp-fade);\n}\n\n.lmp-effort-fill::before {\n  content: "";\n  position: absolute;\n  inset: 0;\n  background: var(--lmp-gradient);\n  opacity: 0;\n  transition: opacity var(--lmp-fade);\n}\n\n/* The max-level bloom is a round halo pinned to the thumb. A pill-shaped\n   glow along the track reads as a rounded rectangle around the round knob,\n   so this glow keeps a true circle however wide the track is. */\n.lmp-effort-glow {\n  position: absolute;\n  top: 50%;\n  left: calc(var(--lmp-thumb-inset) + (100% - 2 * var(--lmp-thumb-inset)) * var(--lmp-frac,0));\n  width: 64px;\n  height: 64px;\n  border-radius: 50%;\n  corner-shape: round;\n  transform: translate(-50%, -50%);\n  background:\n    radial-gradient(\n      circle,\n      color-mix(in oklab, var(--lmp-indigo) 55%, transparent) 0%,\n      color-mix(in oklab, var(--lmp-indigo) 26%, transparent) 46%,\n      transparent 74%);\n  filter: blur(2px);\n  opacity: 0;\n  pointer-events: none;\n  z-index: 2;\n  transition: left var(--lmp-slide) ease, opacity var(--lmp-fade);\n}\n\n.lmp-effort-bar[data-max] .lmp-effort-fill::before {\n  opacity: 1;\n}\n\n.lmp-effort-bar[data-max] .lmp-effort-glow {\n  opacity: .55;\n}\n\n/* One-shot bloom when the slider first reaches the top level: the circular\n   halo scales up from the knob instead of sweeping a track-shaped pill. */\n.lmp-effort-bar[data-peak] .lmp-effort-glow {\n  animation: lmp-bloom 640ms cubic-bezier(.16, 1, .3, 1) 80ms 1;\n}\n\n.lmp-effort-dots {\n  position: absolute;\n  inset: 0;\n  pointer-events: none;\n  z-index: 2;\n  transition: opacity var(--lmp-fade);\n}\n\n.lmp-effort-bar[data-max] .lmp-effort-dots {\n  opacity: 0;\n}\n\n.lmp-effort-dot {\n  position: absolute;\n  top: 50%;\n  width: 4px;\n  height: 4px;\n  border-radius: 50%;\n  corner-shape: round;\n  transform: translate(-50%, -50%);\n  background: var(--dsw-alias-label-secondary);\n  opacity: .5;\n  transition: background-color var(--lmp-fade), opacity var(--lmp-fade);\n}\n\n.lmp-effort-dot[data-on] {\n  background: var(--lmp-light);\n  opacity: .62;\n}\n\n.lmp-effort-thumb {\n  position: absolute;\n  top: 50%;\n  left: calc(var(--lmp-thumb-inset) + (100% - 2 * var(--lmp-thumb-inset)) * var(--lmp-frac,0));\n  width: 36px;\n  height: 36px;\n  border-radius: 50%;\n  corner-shape: round;\n  transform: translate(-50%, -50%);\n  /* Shrink toward the track end, so a pressed knob still covers the rounded\n     cap of the bar instead of letting a sliver of the track peek out. */\n  transform-origin: calc(var(--lmp-frac,0) * 100%) 50%;\n  background: var(--lmp-light);\n  box-shadow: inset 0 0 0 2px var(--lmp-tone), 0 1px 5px var(--dsw-alias-border-l2);\n  pointer-events: none;\n  z-index: 3;\n  transition: left var(--lmp-slide) ease, box-shadow var(--lmp-fade), transform 120ms ease;\n}\n\n/* Shrink slightly while the pointer holds the slider, then return on release. */\n.lmp-effort-bar[data-dragging] .lmp-effort-thumb {\n  transform: translate(-50%, -50%) scale(.92);\n}\n\n.lmp-effort-particles {\n  position: absolute;\n  inset: 0;\n  z-index: 1;\n}\n\n.lmp-effort-particle {\n  position: absolute;\n  left: var(--lmp-x);\n  top: var(--lmp-y);\n  width: var(--lmp-size);\n  height: var(--lmp-size);\n  margin-left: calc(var(--lmp-size) / -2);\n  margin-top: calc(var(--lmp-size) / -2);\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--lmp-light);\n  opacity: var(--lmp-opacity);\n  animation: lmp-drift var(--lmp-duration) linear var(--lmp-delay) infinite;\n}\n\n@keyframes lmp-drift {\n  0% {\n    transform: translateX(30px) scale(1);\n    opacity: 0;\n  }\n  10%, 78% {\n    opacity: var(--lmp-opacity);\n  }\n  100% {\n    transform: translateX(-52px) scale(.55);\n    opacity: 0;\n  }\n}\n\n.lmp-effort-bar[data-peak] .lmp-effort-thumb::after {\n  content: "";\n  position: absolute;\n  inset: 0;\n  border-radius: inherit;\n  opacity: 0;\n  box-shadow: 0 0 0 1.5px var(--lmp-violet), 0 0 7px 3px var(--lmp-indigo);\n  animation: lmp-ripple 640ms ease-out 80ms 1;\n}\n\n@keyframes lmp-bloom {\n  from {\n    transform: translate(-50%, -50%) scale(.55);\n    opacity: 0;\n  }\n  35% {\n    opacity: .7;\n  }\n  to {\n    transform: translate(-50%, -50%) scale(1);\n    opacity: .55;\n  }\n}\n\n/* The outer thirds match. Move at a steady speed and fade once across both passes. */\n.lmp-effort-bar[data-peak] .lmp-effort-fill::after {\n  --lmp-pass:1200ms;\n  content: "";\n  position: absolute;\n  inset: 0 -200% 0 0;\n  opacity: 0;\n  background:\n    linear-gradient(\n      90deg,\n      var(--lmp-ramp),\n      var(--lmp-sheen),\n      var(--lmp-ramp));\n  animation: lmp-sweep var(--lmp-pass) linear 80ms 2, lmp-sheen-fade calc(2 * var(--lmp-pass)) ease-in-out 80ms;\n}\n\n@keyframes lmp-ripple {\n  0% {\n    transform: scale(.92);\n    opacity: 0;\n  }\n  15% {\n    opacity: .8;\n  }\n  100% {\n    transform: scale(1.55);\n    opacity: 0;\n  }\n}\n\n@keyframes lmp-sweep {\n  from {\n    transform: translateX(0);\n  }\n  to {\n    transform: translateX(-66.667%);\n  }\n}\n\n@keyframes lmp-sheen-fade {\n  0%, 100% {\n    opacity: 0;\n  }\n  20% {\n    opacity: .9;\n  }\n  66% {\n    opacity: .8;\n  }\n}\n\n.lmp-effort-input {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  margin: 0;\n  padding: 0;\n  -webkit-appearance: none;\n  appearance: none;\n  background: transparent;\n  border: 0;\n  outline: none;\n  opacity: 0;\n  cursor: pointer;\n  z-index: 5;\n}\n\n.lmp-effort-input:disabled {\n  cursor: default;\n}\n\n.lmp-effort-input::-webkit-slider-runnable-track {\n  height: 28px;\n  background: transparent;\n  border: 0;\n}\n\n.lmp-effort-input::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 36px;\n  height: 36px;\n  border: 0;\n  border-radius: 50%;\n  corner-shape: round;\n  background: transparent;\n  box-shadow: none;\n}\n\n.lmp-effort-input::-moz-range-track {\n  height: 28px;\n  background: transparent;\n  border: 0;\n}\n\n.lmp-effort-input::-moz-range-thumb {\n  width: 36px;\n  height: 36px;\n  border: 0;\n  border-radius: 50%;\n  corner-shape: round;\n  background: transparent;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .lmp-effort *,\n  .lmp-effort-fill::before,\n  .lmp-effort-value::before {\n    transition: none;\n  }\n  .lmp-effort-particle {\n    animation: none;\n  }\n}\n';
+  var picker_default = ".lmp-pop {\n  box-sizing: border-box;\n  position: fixed;\n  position-anchor: var(--lmp-anchor);\n  right: anchor(right, 12px);\n  bottom: calc(anchor(top, 88px) + 8px);\n  left: 12px;\n  top: max(12px, var(--dsh-frame-overlay-top,12px));\n  align-self: safe end;\n  justify-self: safe end;\n  margin: 0;\n  z-index: 1100;\n  display: flex;\n  flex-direction: column;\n  width: min(520px, calc(100vw - 24px));\n  height: min(384px, calc(100dvh - 96px));\n  max-height: 100%;\n  overflow: hidden;\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);\n  box-shadow: var(--dsw-elevation-prominent);\n  color: var(--dsw-alias-label-primary);\n  --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);\n  --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2);\n}\n\n/* Keep the portaled panel attached as a sticky composer moves. Try the\n   opposite side before falling back to the viewport on narrow screens. */\n@supports (position-area: top span-left) {\n  .lmp-pop {\n    inset: auto;\n    position-area: top span-left;\n    margin: max(12px, var(--dsh-frame-overlay-top, 12px)) 0 8px 12px;\n    max-height: none;\n    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, --lmp-viewport;\n  }\n}\n\n@position-try --lmp-viewport {\n  position-area: span-all;\n  margin: max(12px, var(--dsh-frame-overlay-top, 12px)) 12px 12px;\n  align-self: safe center;\n  justify-self: safe center;\n}\n\n.lmp-search {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 12px;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l1);\n}\n\n.lmp-input {\n  flex: 1;\n  min-width: 0;\n}\n\n.lmp-body {\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: hidden;\n}\n\n.lmp-rail {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px;\n  min-width: 0;\n  overflow-y: auto;\n}\n\n.lmp-rail .lmp-pnav {\n  flex: none;\n  min-width: 0;\n  height: auto;\n  min-height: 32px;\n  padding: 7px 10px;\n}\n\n.lmp-pnav .lmp-name {\n  font-size: 13px;\n  line-height: 18px;\n  white-space: normal;\n  overflow-wrap: anywhere;\n}\n\n.lmp-resizer {\n  flex: 0 0 5px;\n  width: 5px;\n  cursor: col-resize;\n  border-left: 1px solid var(--dsw-alias-border-l1);\n  background: transparent;\n  touch-action: none;\n}\n\n.lmp-resizer[aria-disabled=true] {\n  cursor: default;\n}\n\n@media (hover: hover) {\n  .lmp-resizer:hover {\n    background: var(--dsw-alias-bg-layer-2);\n    border-left-color: var(--dsw-alias-border-l2);\n  }\n}\n\n.lmp-resizer:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand-primary);\n  outline-offset: -2px;\n}\n\n.lmp-list {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  padding: 8px;\n  overflow-y: auto;\n}\n\n.lmp-group {\n  padding: 12px 12px 4px;\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: .04em;\n  text-transform: uppercase;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.lmp-list .lmp-row {\n  width: 100%;\n  min-height: 36px;\n  height: auto;\n  padding: 8px 12px;\n  gap: 10px;\n  vertical-align: top;\n}\n\n/* Keep the checked row lighter than hover and keyboard navigation. */\n.lmp-row[aria-selected='true'] {\n  background: color-mix(in srgb, var(--dsw-alias-interactive-bg-hover) 60%, transparent);\n}\n\n.lmp-rail .lmp-pnav[aria-pressed='true'],\n.lmp-pop:has(.lmp-search input:focus) .lmp-row[data-highlight]:not(:disabled) {\n  background: var(--dsw-alias-interactive-bg-hover);\n}\n\n@media (forced-colors: active) {\n  .lmp-rail .lmp-pnav[aria-pressed='true'],\n  .lmp-pop:has(.lmp-search input:focus) .lmp-row[data-highlight]:not(:disabled) {\n    outline: 2px solid currentColor;\n    outline-offset: -2px;\n  }\n}\n\n.lmp-saving {\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.lmp-name {\n  flex: 1;\n  min-width: 0;\n  text-align: start;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.lmp-check {\n  flex: 0 0 auto;\n  display: flex;\n  color: var(--dsw-alias-label-primary);\n}\n\n.lmp-status {\n  padding: 14px 12px;\n  font-size: 13px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.lmp-error {\n  margin: 4px 8px;\n  padding: 6px 10px;\n  max-height: 64px;\n  overflow: auto;\n  overflow-wrap: anywhere;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-interactive-bg-hover-danger);\n  color: var(--dsw-alias-state-error-primary);\n  font-size: 12px;\n  line-height: 18px;\n}\n\n.lmp-warning {\n  background: var(--dsw-alias-bg-module-platform);\n  color: var(--dsw-alias-state-warn-label);\n}\n\n@media (max-width: 420px) {\n  .lmp-rail,\n  .lmp-list {\n    padding: 4px;\n  }\n  .lmp-group, .lmp-rail .lmp-pnav {\n    padding-inline: 6px;\n  }\n  .lmp-list .lmp-row {\n    gap: 6px;\n    padding: 6px;\n    flex-wrap: wrap;\n    justify-content: flex-start;\n  }\n  .lmp-row .lmp-name {\n    flex-basis: calc(100% - 40px);\n    white-space: normal;\n    overflow-wrap: anywhere;\n  }\n  .lmp-row .lmp-check {\n    margin-left: auto;\n  }\n}\n";
 
   // ../../shared/model-picker/ModelPicker.js
-  var h8 = import_react10.default.createElement;
-  var MP_CSS = picker_default + "\n" + effort_default;
-  function extraOptionsNodes(hasExtraSlots, optionsIds, renderSlot, menuControls, openExtraPane) {
-    if (!hasExtraSlots) return [];
-    if (optionsIds === void 0) {
-      return [h8("div", {
-        key: "extra-options",
-        className: "lmp-extra-options"
-      }, renderSlot("conversation.input.model.options", { ...menuControls, openPane: openExtraPane }))];
-    }
-    const nodes = optionsIds.map((id) => h8(
-      import_react10.default.Fragment,
-      { key: id },
-      renderSlot("conversation.input.model.options", { ...menuControls, openPane: openExtraPane }, { only: id })
-    ));
-    return nodes.length ? [h8("div", { key: "extra-options", className: "lmp-extra-options" }, ...nodes)] : [];
-  }
-  function ModelPicker({
-    locked,
-    directory,
-    load,
-    select,
-    t,
-    useDocumentPortal,
-    useDocumentViewport,
-    useMobile,
-    useMediaQuery,
-    unsetLabel,
-    variant = "composer",
-    labelText,
-    hintId,
-    multiple = false,
-    selectedRoutes,
-    onToggleRoute,
-    multipleLabel,
-    renderSlot,
-    sessionId,
-    optionsIds
-  }) {
-    const Portal = useDocumentPortal();
-    const viewport = useDocumentViewport();
-    const mobile = useMobile();
-    const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-    const { state, current, busy, error, submit, clearError } = useSelection({ directory, select, locked, t });
-    const sizing = useRailWidth(viewport.width);
-    const [open, setOpen] = import_react10.default.useState(false);
-    const [leaving, setLeaving] = import_react10.default.useState(false);
-    const closeTimer = import_react10.default.useRef(null);
-    const [railSel, setRailSel] = import_react10.default.useState(null);
-    const [query, setQuery] = import_react10.default.useState("");
-    const [highlight, setHighlight] = import_react10.default.useState(null);
-    const [extraPane, setExtraPane] = import_react10.default.useState(null);
-    const [extraError, setExtraError] = import_react10.default.useState(null);
-    const extraErrorTimer = import_react10.default.useRef(null);
-    const triggerRef = import_react10.default.useRef(null);
-    const searchRef = import_react10.default.useRef(null);
-    const backRef = import_react10.default.useRef(null);
-    const highlightedRef = import_react10.default.useRef(null);
-    const rootRef = import_react10.default.useRef(null);
-    const popRef = import_react10.default.useRef(null);
-    const anchorName = "--lmp-" + import_react10.default.useId().replace(/[^\w-]/g, "");
-    const accountName = t("providerAccount");
-    const groups = import_react10.default.useMemo(
+  var h7 = import_react9.default.createElement;
+  function usePicker(props) {
+    const selection = useSelection(props);
+    const [open, setOpen] = import_react9.default.useState(false);
+    const [leaving, setLeaving] = import_react9.default.useState(false);
+    const [railSel, setRailSel] = import_react9.default.useState(null);
+    const [query, setQuery] = import_react9.default.useState("");
+    const { state, current } = selection;
+    const accountName = props.t("providerAccount");
+    const groups = import_react9.default.useMemo(
       () => orderedGroups(state.groups).filter((group) => group.models.length > 0).map((group) => ({
         ...group,
         displayName: group.id === "deepseek-account" ? accountName : group.name
       })),
       [state.groups, accountName]
     );
-    const rowsBusy = locked || busy || !open;
-    const currentGroup = current === null ? void 0 : groups.find((group) => group.id === current.provider);
-    const currentModel = currentGroup && current !== null ? currentGroup.models.find((model) => model.id === current.model) : void 0;
+    const currentGroup = current && groups.find((group) => group.id === current.provider);
+    const currentModel = currentGroup?.models.find((model) => model.id === current.model);
     const activeRail = groups.some((group) => group.id === railSel) ? railSel : null;
-    const visibleGroups = import_react10.default.useMemo(() => {
+    const visible = open || leaving;
+    const visibleGroups = import_react9.default.useMemo(() => {
+      if (!visible) return [];
       const scoped = activeRail === null ? groups : groups.filter((group) => group.id === activeRail);
       if (!query.trim()) return scoped;
       return scoped.map((group) => ({ ...group, models: rankModels(group.models, query) })).filter((group) => group.models.length > 0);
-    }, [groups, query, activeRail]);
-    const showUnset = Boolean(unsetLabel) && !multiple && !query.trim() && activeRail === null;
-    const choices = import_react10.default.useMemo(() => {
+    }, [visible, groups, query, activeRail]);
+    const showUnset = Boolean(props.unsetLabel) && !query.trim() && activeRail === null;
+    const choices = import_react9.default.useMemo(() => {
       const rows = visibleGroups.flatMap((group) => group.models.map((model) => ({ group, model })));
       if (showUnset) rows.unshift(null);
       return rows;
     }, [visibleGroups, showUnset]);
     const selectedIndex = choices.findIndex((row) => row === null ? current === null : sameModel2(current, row.group.id, row.model.id));
-    const activeIndex = Math.min(highlight ?? Math.max(0, selectedIndex), choices.length - 1);
-    const showHeadings = activeRail === null && groups.length > 1;
-    const initialLoading = state.status === "loading" && groups.length === 0;
-    const { effortName, cancelEffort, slider } = useEffort({
-      state,
+    return {
+      ...selection,
+      groups,
+      accountName,
+      currentGroup,
       currentModel,
-      directory,
-      submit,
       open,
-      locked,
-      busy,
-      reducedMotion,
-      t,
-      visible: !multiple && selectedIndex >= 0
-    });
-    const selectedKeys = import_react10.default.useMemo(
-      () => new Set((selectedRoutes ?? []).map((route) => `${route.provider}\0${route.model}`)),
-      [selectedRoutes]
-    );
-    const clearExtraErrorTimer = () => {
-      if (extraErrorTimer.current !== null) {
-        clearTimeout(extraErrorTimer.current);
-        extraErrorTimer.current = null;
-      }
+      setOpen,
+      leaving,
+      setLeaving,
+      activeRail,
+      setRailSel,
+      query,
+      setQuery,
+      visibleGroups,
+      showUnset,
+      choices,
+      selectedIndex
     };
-    import_react10.default.useLayoutEffect(() => {
+  }
+  function ModelPicker(props) {
+    return h7(PickerPanel, { ...props, ...usePicker(props) });
+  }
+  function PickerPanel({
+    locked,
+    directory,
+    load,
+    t,
+    useDocumentPortal,
+    useDocumentViewport,
+    useMobile,
+    unsetLabel,
+    labelText,
+    hintId,
+    resolveText,
+    effort,
+    slider,
+    state,
+    current,
+    busy,
+    error,
+    submit,
+    clearError,
+    groups,
+    accountName,
+    currentGroup,
+    currentModel,
+    open,
+    setOpen,
+    leaving,
+    setLeaving,
+    activeRail,
+    setRailSel,
+    query,
+    setQuery,
+    visibleGroups,
+    showUnset,
+    choices,
+    selectedIndex
+  }) {
+    const Portal = useDocumentPortal();
+    const viewport = useDocumentViewport();
+    const mobile = useMobile();
+    const sizing = useRailWidth(viewport.width);
+    const closeTimer = import_react9.default.useRef(null);
+    const [highlight, setHighlight] = import_react9.default.useState(null);
+    const triggerRef = import_react9.default.useRef(null);
+    const searchRef = import_react9.default.useRef(null);
+    const keyboardOpen = import_react9.default.useRef(false);
+    const highlightedRef = import_react9.default.useRef(null);
+    const popRef = import_react9.default.useRef(null);
+    const anchorName = "--lmp-" + import_react9.default.useId().replace(/[^\w-]/g, "");
+    const rowsBusy = locked || busy || !open;
+    const activeIndex = Math.min(highlight ?? Math.max(0, selectedIndex), choices.length - 1);
+    import_react9.default.useLayoutEffect(() => {
+      if (open && (!mobile || keyboardOpen.current)) searchRef.current?.focus();
+    }, [open, mobile]);
+    import_react9.default.useLayoutEffect(() => {
+      if (open) highlightedRef.current?.scrollIntoView({ block: "nearest" });
+    }, [open, activeIndex, choices]);
+    import_react9.default.useEffect(() => {
       if (!open) return;
-      if (extraPane !== null) backRef.current?.focus?.();
-      else if (!mobile) searchRef.current?.focus?.();
-    }, [open, mobile, extraPane !== null]);
-    import_react10.default.useLayoutEffect(() => {
-      if (open && extraPane === null) highlightedRef.current?.scrollIntoView({ block: "nearest" });
-    }, [open, extraPane === null, activeIndex, choices]);
-    import_react10.default.useEffect(() => {
-      if (!open) return void 0;
-      const onPointerDown = (event) => {
-        const target = event.target;
-        if (rootRef.current && rootRef.current.contains(target)) return;
-        if (popRef.current && popRef.current.contains(target)) return;
+      const onPointerDown = ({ target }) => {
+        if (triggerRef.current?.contains(target) || popRef.current?.contains(target)) return;
         setPanel(false);
       };
       document.addEventListener("pointerdown", onPointerDown);
-      return () => {
-        document.removeEventListener("pointerdown", onPointerDown);
-      };
+      return () => document.removeEventListener("pointerdown", onPointerDown);
     }, [open]);
-    import_react10.default.useEffect(() => {
-      setExtraPane(null);
-    }, [sessionId]);
-    import_react10.default.useEffect(() => () => {
+    import_react9.default.useEffect(() => () => {
       if (closeTimer.current !== null) clearTimeout(closeTimer.current);
-      if (extraErrorTimer.current !== null) clearTimeout(extraErrorTimer.current);
     }, []);
-    const setPanel = (next) => {
+    const setPanel = (next, keyboard = false) => {
       if (next === open || next && locked) return;
       if (closeTimer.current !== null) {
         clearTimeout(closeTimer.current);
         closeTimer.current = null;
       }
       if (next) {
+        keyboardOpen.current = keyboard;
         setRailSel(null);
         setQuery("");
         setHighlight(null);
-        setExtraPane(null);
-        clearExtraErrorTimer();
-        setExtraError(null);
         clearError();
         load();
-        setLeaving(false);
-        setOpen(true);
-        return;
+      } else {
+        effort?.cancelEffort();
+        closeTimer.current = setTimeout(() => {
+          closeTimer.current = null;
+          setLeaving(false);
+        }, import_client5.MENU_TRANSITION_MS.dismiss);
       }
-      cancelEffort();
-      clearExtraErrorTimer();
-      setExtraError(null);
-      setOpen(false);
-      setLeaving(true);
-      closeTimer.current = setTimeout(() => {
-        closeTimer.current = null;
-        setLeaving(false);
-        setExtraPane(null);
-      }, 140);
+      setLeaving(!next);
+      setOpen(next);
     };
-    const closeExtraPane = () => {
-      setExtraPane(null);
+    const dismiss = () => {
+      setPanel(false);
+      triggerRef.current?.focus();
     };
     const onEscapeKey = (event) => {
       if (event.key !== "Escape" || isComposing(event) || event.defaultPrevented || !open) return;
-      event.preventDefault?.();
-      event.stopPropagation?.();
-      if (extraPane !== null) {
-        closeExtraPane();
-        return;
-      }
-      setPanel(false);
-      triggerRef.current?.focus?.();
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
     };
-    const reportExtraFailure = (message) => {
-      if (message === void 0 || message === null || message === "") return;
-      clearExtraErrorTimer();
-      setExtraError(String(message));
-      extraErrorTimer.current = setTimeout(() => {
-        extraErrorTimer.current = null;
-        setExtraError(null);
-      }, 4e3);
+    const onPanelKey = (event) => {
+      if (event.key !== "Tab") return onEscapeKey(event);
+      if (event.defaultPrevented || isComposing(event) || !open) return;
+      const stops = event.currentTarget.querySelectorAll('button:enabled:not([tabindex="-1"]), input:enabled, [tabindex="0"]');
+      if (event.target !== stops[event.shiftKey ? 0 : stops.length - 1]) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
     };
-    const chooseModel = (index) => {
+    const chooseModel = async (index) => {
       if (rowsBusy || isSaving(directory.getSnapshot())) return;
-      const row = choices[index];
-      if (multiple) {
-        if (!row) return;
-        setHighlight(index);
-        onToggleRoute?.({ provider: row.group.id, model: row.model.id });
-        return;
-      }
-      if (index === selectedIndex) {
-        setPanel(false);
-        triggerRef.current?.focus();
-        return;
-      }
-      if (!mobile) searchRef.current?.focus();
+      if (index === selectedIndex) return dismiss();
+      if (!mobile || keyboardOpen.current) searchRef.current?.focus();
       setHighlight(index);
-      const save = row === null ? submit(null) : submit(row.group.id, row.model.id, row.model.reasoning?.defaultEffort);
-      void save.then((saved) => {
-        if (saved && variant === "setting") {
-          setPanel(false);
-          triggerRef.current?.focus();
-        }
-      });
+      const row = choices[index];
+      const selection = row === null ? null : { provider: row.group.id, model: row.model.id };
+      if (!await submit(selection)) return;
+      if (effort) setHighlight(null);
+      else dismiss();
     };
     const onSearchKey = (event) => {
       if (isComposing(event)) {
@@ -1885,7 +1202,7 @@ var client = (() => {
       event.stopPropagation();
       if (activeIndex < 0 || rowsBusy) return;
       if (event.key === "Enter") {
-        chooseModel(activeIndex);
+        void chooseModel(activeIndex);
         return;
       }
       const step = event.key === "ArrowDown" ? 1 : -1;
@@ -1894,85 +1211,58 @@ var client = (() => {
     const chooseRail = (provider) => {
       setRailSel(provider);
       setHighlight(null);
-      if (!mobile) searchRef.current?.focus();
+      if (!mobile || keyboardOpen.current) searchRef.current?.focus();
     };
-    const trigger = h8(ModelTrigger, {
+    const trigger = h7(ModelTrigger, {
       currentModel,
       currentGroup,
-      effortName,
       loading: state.status === "loading",
       t,
+      composer: Boolean(effort),
+      effortName: effort?.effortName,
+      resolveText,
       triggerRef,
       anchorName,
       locked,
       open,
       busy,
       setPanel,
-      variant,
       labelText,
       hintId,
       onKeyDown: onEscapeKey,
-      placeholder: multiple ? multipleLabel : current === null ? unsetLabel : variant === "setting" ? `${current.provider} · ${current.model}` : void 0
+      placeholder: current === null ? unsetLabel : `${current.provider} · ${current.model}`
     });
-    const root = { ref: rootRef, style: { position: "relative", minWidth: 0 } };
-    if (!open && !leaving) return h8("div", root, trigger);
+    const root = { style: { minWidth: 0 } };
+    const warning = !open && error && h7(import_client5.Toast, { text: error, onDone: clearError });
+    if (!open && !leaving) return h7("div", root, trigger, warning);
     const problem = error ?? state.error;
     const failures = activeRail === null ? state.failures : [];
+    const initialLoading = state.status === "loading" && groups.length === 0;
     const showEmpty = !initialLoading && !problem && (!failures.length || groups.length) && !choices.length;
-    const hasExtraSlots = typeof renderSlot === "function";
-    const detailMode = hasExtraSlots && extraPane !== null;
-    const menuControls = {
-      locked: Boolean(locked || busy),
-      dismiss: () => {
-        setPanel(false);
-        triggerRef.current?.focus?.();
+    const popup = h7(
+      import_client5.MenuSurface,
+      {
+        ref: popRef,
+        className: "lmp-pop",
+        role: "dialog",
+        "aria-label": t("title"),
+        "data-menu-popup": open ? "" : void 0,
+        phase: leaving ? "dismiss" : "enter",
+        inert: leaving || void 0,
+        style: { "--lmp-anchor": anchorName },
+        onKeyDown: onPanelKey,
+        onBlur: ({ relatedTarget }) => {
+          if (relatedTarget && !popRef.current?.contains(relatedTarget) && !triggerRef.current?.contains(relatedTarget)) setPanel(false);
+        }
       },
-      reportFailure: reportExtraFailure
-    };
-    const openExtraPane = (pane) => {
-      if (!pane || typeof pane.key !== "string" || pane.key === "") return;
-      setExtraError(null);
-      setExtraPane({ key: pane.key, title: pane.title ?? pane.key });
-    };
-    const renderExtraError = (key) => extraError !== null ? h8("div", { key, className: "lmp-error", role: "alert" }, extraError) : null;
-    const content = detailMode ? [
-      h8(
+      h7("style", null, picker_default),
+      h7(
         "div",
-        { key: "extra-head", className: "lmp-detail-head" },
-        h8(
-          "button",
-          {
-            type: "button",
-            ref: backRef,
-            className: "lmp-back",
-            "aria-label": t("back"),
-            onClick: closeExtraPane
-          },
-          h8(
-            "svg",
-            { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true },
-            h8("path", { d: "M10 3.5L5.5 8l4.5 4.5", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" })
-          ),
-          h8("span", null, t("back"))
-        ),
-        h8("span", { className: "lmp-detail-title" }, extraPane.title)
-      ),
-      renderExtraError("extra-error"),
-      h8(
-        "div",
-        { key: "extra-body", className: "lmp-detail-body" },
-        renderSlot("conversation.input.model.pane", menuControls, {
-          entryKey: extraPane.key,
-          fallback: h8("div", { className: "lmp-extra-fallback" }, t("paneUnavailable"))
-        })
-      )
-    ] : [
-      h8(
-        "div",
-        { key: "search", className: "lmp-search" },
-        h8("span", { className: "lmp-search-icon", "aria-hidden": "true" }, h8(PickerSearchIcon)),
-        h8("input", {
+        { className: "lmp-search" },
+        h7(import_client5.Input, {
           ref: searchRef,
+          className: "lmp-input",
+          icon: h7(import_client5.IconSearchOutlineRegular, { size: 16 }),
           type: "text",
           placeholder: t("search"),
           value: query,
@@ -1988,26 +1278,23 @@ var client = (() => {
           },
           onKeyDown: onSearchKey
         }),
-        busy ? h8("span", { className: "lmp-saving", role: "status" }, t("saving")) : null
+        busy && h7("span", { className: "lmp-saving", role: "status" }, t("saving"))
       ),
-      problem ? h8(
+      problem && h7(
         "div",
-        { key: "problem", className: "lmp-error", role: "alert" },
+        { className: "lmp-error", role: "alert" },
         problem,
-        error === null ? h8("button", { type: "button", onClick: load }, t("retry")) : null
-      ) : null,
-      // A partial catalog is cached as ready. load() cannot retry it until
-      // the Host invalidates that cache, e.g. after a settings change.
-      failures.length ? h8("div", { key: "failures", className: "lmp-error", role: "status" }, t("providerFailure"), failures.map((failure) => h8("div", { key: failure.id }, `${failure.id === "deepseek-account" ? accountName : failure.name} · ${failure.message}`))) : null,
-      renderExtraError("extra-error"),
-      h8(
+        error === null && h7(import_client5.Button, { size: "sm", onClick: load }, t("retry"))
+      ),
+      failures.length > 0 && h7("div", { className: "lmp-error lmp-warning", role: "status" }, t("providerFailure"), failures.map((failure) => h7("div", { key: failure.id }, `${failure.id === "deepseek-account" ? accountName : failure.name} · ${failure.message}`))),
+      h7(
         "div",
-        { key: "body", className: "lmp-body" },
-        h8(ProviderRail, { sizing, anchorName, groups, activeRail, chooseRail, t }),
-        h8(ModelList, {
+        { className: "lmp-body" },
+        h7(ProviderRail, { sizing, anchorName, groups, activeRail, chooseRail, t }),
+        h7(ModelList, {
           unsetLabel: showUnset ? unsetLabel : void 0,
+          showHeadings: activeRail === null && groups.length > 1,
           visibleGroups,
-          showHeadings,
           selectedIndex,
           activeIndex,
           highlight,
@@ -2019,279 +1306,13 @@ var client = (() => {
           showEmpty,
           hasProviders: groups.length > 0,
           t,
-          multiple,
-          selectedKeys
+          resolveText
         })
       ),
-      slider ? h8(EffortSlider, { ...slider, key: "effort", t }) : null,
-      ...extraOptionsNodes(hasExtraSlots, optionsIds, renderSlot, menuControls, openExtraPane)
-    ];
-    const popup = h8(
-      "div",
-      {
-        ref: popRef,
-        className: "lmp-pop",
-        role: "dialog",
-        "aria-label": t("title"),
-        inert: leaving || void 0,
-        "data-leaving": leaving ? "" : void 0,
-        onKeyDown: onEscapeKey,
-        onBlur: (event) => {
-          const next = event.relatedTarget;
-          if (next && !popRef.current?.contains(next) && !rootRef.current?.contains(next)) setPanel(false);
-        },
-        style: { "--lmp-anchor": anchorName }
-      },
-      h8("style", { key: "lmp-css" }, MP_CSS),
-      ...content
+      slider
     );
-    return h8("div", root, trigger, h8(Portal, null, popup));
+    return h7("div", root, trigger, warning, h7(Portal, null, popup));
   }
-
-  // src/SubagentsSettings.js
-  var h9 = import_react11.default.createElement;
-  function InfoIcon() {
-    return h9(
-      "svg",
-      {
-        width: 16,
-        height: 16,
-        viewBox: "0 0 16 16",
-        fill: "none",
-        "aria-hidden": true
-      },
-      h9("circle", { cx: 8, cy: 8, r: 6.5, stroke: "currentColor" }),
-      h9("path", { d: "M8 7v4", stroke: "currentColor", strokeLinecap: "round" }),
-      h9("circle", { cx: 8, cy: 5, r: 0.75, fill: "currentColor" })
-    );
-  }
-  function NumberField({ label, help, helpLabel, invalid, invalidText, value, onChange, disabled, overridden, onReset, t }) {
-    const [open, setOpen] = import_react11.default.useState(false);
-    const id = import_react11.default.useId();
-    const description = [invalid && `${id}-error`, open && `${id}-help`].filter(Boolean).join(" ");
-    return h9(
-      "div",
-      { className: "sbs-field" },
-      h9(
-        "div",
-        { className: "sbs-head-row" },
-        h9(
-          "div",
-          { className: "sbs-label-group" },
-          h9("label", { className: "sbs-label", htmlFor: id }, label),
-          h9("button", {
-            type: "button",
-            className: "sbs-help-button",
-            "aria-expanded": open,
-            "aria-label": helpLabel,
-            "aria-controls": `${id}-help`,
-            onClick: () => setOpen(!open)
-          }, h9(InfoIcon))
-        ),
-        overridden && h9(
-          "span",
-          { className: "sbs-badges" },
-          h9("span", { className: "sbs-badge" }, t("overridden")),
-          h9("button", {
-            type: "button",
-            className: "sbs-reset",
-            disabled,
-            onClick: onReset,
-            "aria-label": `${t("reset")} · ${label}`
-          }, t("reset"))
-        )
-      ),
-      h9("input", {
-        id,
-        className: "sbs-input",
-        type: "text",
-        inputMode: "numeric",
-        value,
-        disabled,
-        "aria-invalid": invalid || void 0,
-        "aria-describedby": description || void 0,
-        onChange: (event) => onChange(event.target.value)
-      }),
-      invalid && h9("p", { id: `${id}-error`, className: "sbs-invalid", role: "alert" }, invalidText),
-      open && h9("div", { className: "sbs-help", id: `${id}-help`, role: "region", "aria-label": helpLabel }, help)
-    );
-  }
-  function SubagentPicker({ catalog, t, value = null, onChange, retained, allowed, ...props }) {
-    const unavailable = t("unavailableModel");
-    const directory = import_react11.default.useMemo(() => {
-      let last, cached;
-      const source = {
-        ...catalog,
-        getSnapshot() {
-          const snapshot2 = catalog.getSnapshot();
-          if (snapshot2 === last) return cached;
-          const groups = pickerGroups(snapshot2.value?.groups ?? [], retained, unavailable, allowed);
-          cached = { ...snapshot2, value: { ...snapshot2.value, groups } };
-          last = snapshot2;
-          return cached;
-        }
-      };
-      return createModelDirectory(source, {
-        readValue: () => value,
-        onChange,
-        errorText: () => t("pLoadFailed")
-      });
-    }, [catalog, retained, unavailable, allowed, value, onChange, t]);
-    return h9("div", { className: "sbs-model-field" }, h9(ModelPicker, {
-      ...props,
-      directory,
-      load: directory.load,
-      variant: "setting",
-      t: (key) => t(PICKER_LABELS[key] ?? "pTitle"),
-      select: (selection) => selection === null ? directory.clear() : directory.select(selection)
-    }));
-  }
-  function SubagentsSettings({ controller, t, ...hooks }) {
-    const state = import_react11.default.useSyncExternalStore(controller.store.subscribe, controller.store.getSnapshot);
-    const id = import_react11.default.useId();
-    import_react11.default.useEffect(() => {
-      if (state.modelsReady && state.enabled) void controller.catalog.load();
-    }, [controller, state.modelsReady, state.enabled, state.generation]);
-    if (!state.limitsReady && !state.modelsReady) {
-      return h9("p", { className: "sbs-notice", role: "status" }, t(state.loading ? "loadingSettings" : "unavailable"));
-    }
-    const disabled = !state.writable || state.saving;
-    const picker = { catalog: controller.catalog, locked: disabled, t, ...hooks };
-    const catalogFeedback = h9(
-      import_react11.default.Fragment,
-      null,
-      state.catalogStatus === "loading" && h9("p", { className: "sbs-notice", role: "status" }, t("loading")),
-      state.catalogStatus === "error" && h9(
-        "div",
-        { className: "sbs-catalog-error", role: "alert" },
-        h9("span", null, t("loadFailed")),
-        h9(import_client.Button, { variant: "ghost", size: "sm", disabled: state.saving, onClick: () => controller.refreshCatalog() }, t("retry"))
-      ),
-      state.catalogStatus === "ready" && !state.groups.some((group) => group.models.length) && !state.catalogFailures.length && h9("p", { className: "sbs-notice", role: "status" }, t("empty")),
-      state.catalogFailures.length > 0 && h9("p", { className: "sbs-notice", role: "status" }, t("partial"))
-    );
-    const allowList = state.enabled && h9(
-      "div",
-      { className: "sbs-selection" },
-      h9(
-        "div",
-        { className: "sbs-toggle-row sbs-choice-row" },
-        h9("p", { className: "sbs-label" }, t("allowed")),
-        h9(SubagentPicker, {
-          ...picker,
-          multiple: true,
-          selectedRoutes: state.routes,
-          retained: state.retainedRoutes,
-          onToggleRoute: controller.toggleRoute,
-          multipleLabel: t("multiCount", { count: state.routes.length }),
-          labelText: t("allowed"),
-          hintId: !state.routes.length ? `${id}-required` : void 0
-        })
-      ),
-      !state.routes.length && h9("p", { className: "sbs-invalid", id: `${id}-required`, role: "status" }, t("required"))
-    );
-    const limitsSection = state.limitsReady && h9(
-      "section",
-      { className: "sbs-section", "aria-label": t("limitsTitle") },
-      h9("h2", { className: "sbs-heading" }, t("limitsTitle")),
-      h9(
-        "div",
-        { className: "sbs-limits" },
-        h9(NumberField, {
-          label: t("maxDepth"),
-          value: state.depthText,
-          helpLabel: t("depthHelpLabel"),
-          help: h9(
-            import_react11.default.Fragment,
-            null,
-            h9("p", null, t("depthHelp")),
-            h9("table", { "aria-label": t("depthHelpLabel") }, h9(
-              "tbody",
-              null,
-              h9("tr", null, h9("th", { scope: "row" }, 0), h9("td", null, t("depthZero"))),
-              h9("tr", null, h9("th", { scope: "row" }, 1), h9("td", null, t("depthOne")))
-            )),
-            h9("p", null, t("depthOverride"))
-          ),
-          invalid: state.depthInvalid,
-          invalidText: t("depthInvalid"),
-          disabled,
-          t,
-          onChange: controller.stageDepth,
-          overridden: state.depthOverridden,
-          onReset: () => controller.resetLimit("maxDepth")
-        }),
-        h9(NumberField, {
-          label: t("maxActive"),
-          help: t("capacityHelp"),
-          helpLabel: t("capacityHelpLabel"),
-          value: state.activeText,
-          invalid: state.activeInvalid,
-          invalidText: t("capacityInvalid"),
-          disabled,
-          t,
-          onChange: controller.stageActive,
-          overridden: state.activeOverridden,
-          onReset: () => controller.resetLimit("maxActiveSubagents")
-        })
-      )
-    );
-    const modelsSection = state.modelsReady && h9(
-      "section",
-      { className: "sbs-section", "aria-label": t("modelTitle") },
-      h9("h2", { className: "sbs-heading" }, t("modelTitle")),
-      h9(
-        "div",
-        { className: "sbs-permission" },
-        h9(
-          "div",
-          { className: "sbs-toggle-row" },
-          h9("span", { className: "sbs-toggle-label" }, t("toggle")),
-          h9(import_client.Switch, {
-            checked: state.enabled,
-            onChange: controller.toggleEnabled,
-            label: t("toggle"),
-            disabled,
-            describedBy: `${id}-toggle`
-          })
-        ),
-        h9("p", { className: "sbs-hint", id: `${id}-toggle` }, t(state.enabled ? "toggleOnHint" : "toggleOffHint"))
-      ),
-      state.enabled && catalogFeedback,
-      allowList
-    );
-    return h9(
-      "div",
-      { className: "sbs-embedded" },
-      !state.writable && h9("p", { className: "sbs-notice", role: "status" }, t("readOnly")),
-      limitsSection,
-      modelsSection,
-      state.conflicted && h9("p", { className: "sbs-invalid", role: "status" }, t("conflict")),
-      h9(
-        "footer",
-        { className: "sbs-footer" },
-        state.failed && !state.conflicted && h9("p", { className: "sbs-failed", role: "alert" }, t("saveFailed")),
-        h9(import_client.Button, {
-          variant: "primary",
-          size: "sm",
-          disabled: !state.dirty || state.invalid || disabled,
-          onClick: () => {
-            void controller.save();
-          }
-        }, t(state.saving ? "saving" : "save")),
-        state.dirty && h9(import_client.Button, {
-          variant: "ghost",
-          size: "sm",
-          disabled: state.saving,
-          onClick: controller.discard
-        }, t("discard"))
-      )
-    );
-  }
-
-  // src/TemplatesManager.js
-  var import_react13 = __toESM(__require("react"), 1);
-  var import_client2 = __require("@deepseek-ai/dsh-client-ui-primitives/client");
 
   // src/templates.js
   var URL = "api/subagents-silicon-based/templates";
@@ -2299,7 +1320,7 @@ var client = (() => {
   function createDraftStore() {
     let value = null;
     const listeners2 = /* @__PURE__ */ new Set();
-    const publish = () => {
+    const publish2 = () => {
       for (const notify of listeners2) notify();
     };
     return {
@@ -2310,11 +1331,11 @@ var client = (() => {
       },
       set(next) {
         value = next;
-        publish();
+        publish2();
       },
       clear() {
         value = null;
-        publish();
+        publish2();
       },
       dispose() {
         value = null;
@@ -2327,7 +1348,7 @@ var client = (() => {
     let snapshot2 = initial;
     let generation = 0;
     const listeners2 = /* @__PURE__ */ new Set();
-    function publish(next) {
+    function publish2(next) {
       snapshot2 = next;
       for (const fn of listeners2) fn();
     }
@@ -2346,20 +1367,20 @@ var client = (() => {
     async function load() {
       if (snapshot2.saving) return;
       const current = ++generation;
-      publish({ ...snapshot2, status: "loading" });
+      publish2({ ...snapshot2, status: "loading" });
       try {
         const { items } = await call();
         if (!Array.isArray(items)) throw new Error("Invalid template list");
-        if (current === generation) publish({ ...snapshot2, status: "ready", items });
+        if (current === generation) publish2({ ...snapshot2, status: "ready", items });
       } catch {
-        if (current === generation) publish({ ...snapshot2, status: "error" });
+        if (current === generation) publish2({ ...snapshot2, status: "error" });
       }
     }
     async function write(body) {
       if (snapshot2.saving) throw new Error("Template write already pending");
       const current = ++generation;
       const previous = snapshot2;
-      publish({ ...snapshot2, saving: true });
+      publish2({ ...snapshot2, saving: true });
       try {
         const { item } = await call(body);
         if (current !== generation) return;
@@ -2368,9 +1389,9 @@ var client = (() => {
           const index = previous.items.findIndex((entry) => entry.id === item.id);
           items.splice(index < 0 ? items.length : index, 0, item);
         }
-        publish({ status: "ready", items, saving: false });
+        publish2({ status: "ready", items, saving: false });
       } catch (error) {
-        if (current === generation) publish(previous);
+        if (current === generation) publish2(previous);
         throw error;
       } finally {
         if (current === generation && previous.status !== "ready") void load();
@@ -2385,7 +1406,7 @@ var client = (() => {
       load,
       reset() {
         generation++;
-        publish(initial);
+        publish2(initial);
       },
       dispose() {
         generation++;
@@ -2426,10 +1447,10 @@ var client = (() => {
   }
 
   // src/choice-menu.js
-  var import_react12 = __toESM(__require("react"), 1);
-  var h10 = import_react12.default.createElement;
+  var import_react10 = __toESM(__require("react"), 1);
+  var h8 = import_react10.default.createElement;
   function icon(path) {
-    return h10("svg", {
+    return h8("svg", {
       width: 14,
       height: 14,
       viewBox: "0 0 16 16",
@@ -2439,15 +1460,15 @@ var client = (() => {
       strokeWidth: 1.2,
       strokeLinecap: "round",
       strokeLinejoin: "round"
-    }, h10("path", { d: path }));
+    }, h8("path", { d: path }));
   }
   function ChoiceMenu({ label, hintId, options, value, onChange, disabled }) {
-    const [open, setOpen] = import_react12.default.useState(false);
-    const trigger = import_react12.default.useRef(null);
-    const menu = import_react12.default.useRef(null);
-    const menuId = import_react12.default.useId();
+    const [open, setOpen] = import_react10.default.useState(false);
+    const trigger = import_react10.default.useRef(null);
+    const menu = import_react10.default.useRef(null);
+    const menuId = import_react10.default.useId();
     const selected = options.find((item) => item.id === value);
-    import_react12.default.useLayoutEffect(() => {
+    import_react10.default.useLayoutEffect(() => {
       if (!open) return;
       if (disabled) {
         setOpen(false);
@@ -2497,10 +1518,10 @@ var client = (() => {
       const index = (rows.indexOf(event.target) + offset + rows.length) % rows.length;
       rows[key === "Home" ? 0 : key === "End" ? rows.length - 1 : index].focus();
     }
-    return h10(
+    return h8(
       "div",
       { className: "sbs-control" },
-      h10("button", {
+      h8("button", {
         ref: trigger,
         type: "button",
         className: "sbs-select",
@@ -2520,10 +1541,10 @@ var client = (() => {
           }
         }
       }, selected?.label ?? "—", icon("M4 6.25 8 10.25 12 6.25")),
-      open && h10(
+      open && h8(
         "div",
         { ref: menu, id: menuId, role: "menu", "aria-label": label, className: "sbs-menu", onKeyDown },
-        options.map(({ id, label: label2 }) => h10("button", {
+        options.map(({ id, label: label2 }) => h8("button", {
           key: id,
           type: "button",
           role: "menuitemradio",
@@ -2546,98 +1567,102 @@ var client = (() => {
   var DEFAULT_NAME = "默认子智能体";
 
   // src/TemplatesManager.js
-  var h11 = import_react13.default.createElement;
-  var useDialogPortal = () => import_react13.default.Fragment;
+  var h9 = import_react11.default.createElement;
+  var useDialogPortal = () => import_react11.default.Fragment;
   function permissionLabel(t, permission) {
     return t(permission ? `perm_${permission}` : "tplPermissionInherit");
   }
-  var noopSubscribe = () => () => {
-  };
-  function TemplatesManager({ active, store, t, controller, draftStore, ...hooks }) {
-    const state = import_react13.default.useSyncExternalStore(store.subscribe, store.getSnapshot);
-    const { allowed, modelsPending, savedDefault, defaultWritable, generation, modelRevision } = import_react13.default.useSyncExternalStore(controller.store.subscribe, controller.store.getSnapshot);
-    const [localEditing, setLocalEditing] = import_react13.default.useState(null);
-    const sharedEditing = import_react13.default.useSyncExternalStore(
-      draftStore ? draftStore.subscribe : noopSubscribe,
-      draftStore ? draftStore.getSnapshot : () => null
-    );
-    const editing = draftStore ? sharedEditing : localEditing;
-    const setEditing = (next) => {
-      if (!draftStore) {
-        setLocalEditing(next);
-        return;
-      }
-      draftStore.set(typeof next === "function" ? next(draftStore.getSnapshot()) : next);
-    };
-    const [savingDefault, setSavingDefault] = import_react13.default.useState(false);
-    const submitting = import_react13.default.useRef(false);
-    const [deleting, setDeleting] = import_react13.default.useState(null);
-    const [error, setError] = import_react13.default.useState(null);
-    const id = import_react13.default.useId();
-    const dialog = import_react13.default.useRef(null);
-    const confirmDialog = import_react13.default.useRef(null);
-    const confirmCancel = import_react13.default.useRef(null);
-    const nameInput = import_react13.default.useRef(null);
-    const list = import_react13.default.useRef(null);
-    const returnId = import_react13.default.useRef(null);
-    const busy = state.saving || savingDefault;
+  function SubagentPicker({ catalog, t, value, onChange, allowed, ...props }) {
+    const directory = import_react11.default.useMemo(() => {
+      let last, cached;
+      const source2 = {
+        ...catalog,
+        getSnapshot() {
+          const snapshot2 = catalog.getSnapshot();
+          if (snapshot2 === last) return cached;
+          const groups = pickerGroups(snapshot2.value?.groups ?? [], value, t("unavailableModel"), allowed);
+          cached = { ...snapshot2, value: { ...snapshot2.value, groups } };
+          last = snapshot2;
+          return cached;
+        }
+      };
+      return createModelDirectory(source2, {
+        readValue: () => value,
+        onChange,
+        errorText: () => t("pLoadFailed")
+      });
+    }, [catalog, allowed, value, onChange, t]);
+    return h9("div", { className: "sbs-model-field" }, h9(ModelPicker, {
+      ...props,
+      directory,
+      load: directory.load,
+      t: (key) => t(PICKER_LABELS[key] ?? "pTitle"),
+      select: (selection) => selection === null ? directory.clear() : directory.select(selection)
+    }));
+  }
+  function TemplatesManager({ store, t, controller, draftStore, ...hooks }) {
+    const state = import_react11.default.useSyncExternalStore(store.subscribe, store.getSnapshot);
+    const { allowed, modelsPending, savedDefault } = import_react11.default.useSyncExternalStore(controller.store.subscribe, controller.store.getSnapshot);
+    const editing = import_react11.default.useSyncExternalStore(draftStore.subscribe, draftStore.getSnapshot);
+    const setEditing = draftStore.set;
+    const submitting = import_react11.default.useRef(false);
+    const [deleting, setDeleting] = import_react11.default.useState(null);
+    const [error, setError] = import_react11.default.useState(null);
+    const id = import_react11.default.useId();
+    const dialog = import_react11.default.useRef(null);
+    const confirmDialog = import_react11.default.useRef(null);
+    const confirmCancel = import_react11.default.useRef(null);
+    const nameInput = import_react11.default.useRef(null);
+    const list = import_react11.default.useRef(null);
+    const returnId = import_react11.default.useRef(null);
+    const busy = state.saving;
     const isDefault = editing?.id === DEFAULT_ID;
     const displayName = (item) => item.id === DEFAULT_ID && item.name === DEFAULT_NAME ? t("tplDefaultName") : item.name;
     const displayDescription = (item) => item.id === DEFAULT_ID ? t("tplDefaultDescription") : item.description;
     const modelLabel = (item) => {
-      const model = item.id === DEFAULT_ID ? savedDefault : item.model;
+      const model = item.model ?? (item.id === DEFAULT_ID ? savedDefault : null);
       return model ? `${model.provider} · ${model.model}` : t(item.id === DEFAULT_ID ? "defaultInherit" : "tplModelInherit");
     };
-    const unauthorized = (route) => Boolean(route && allowed && !allowed.some((item) => routeKey(item) === routeKey(route)));
-    const invalidModel = !isDefault && unauthorized(editing?.model);
-    const open = active && Boolean(editing);
+    const unauthorized = (route) => Boolean(route && allowed && !allowed.has(routeKey(route)));
+    const invalidModel = unauthorized(editing?.model);
+    const open = Boolean(editing);
     const deletingItem = state.items.find((item) => item.id === deleting);
-    const confirmOpen = active && Boolean(deletingItem);
-    import_react13.default.useLayoutEffect(() => {
+    const confirmOpen = Boolean(deletingItem);
+    import_react11.default.useLayoutEffect(() => {
       if (!open) return;
       const modal = dialog.current;
       modal.showModal();
       nameInput.current.focus({ preventScroll: true });
       return () => modal.close();
     }, [open]);
-    import_react13.default.useLayoutEffect(() => {
+    import_react11.default.useLayoutEffect(() => {
       if (!confirmOpen) return;
       const modal = confirmDialog.current;
       modal.showModal();
       confirmCancel.current.focus({ preventScroll: true });
       return () => modal.close();
     }, [confirmOpen]);
-    import_react13.default.useLayoutEffect(() => {
+    import_react11.default.useLayoutEffect(() => {
       if (open && !busy && error === "tplDuplicate") nameInput.current?.focus();
     }, [open, busy, error]);
-    import_react13.default.useEffect(() => {
-      if (active) void store.load();
-      if (!active) setDeleting(null);
-    }, [active, store]);
-    import_react13.default.useEffect(() => {
+    import_react11.default.useEffect(() => {
+      void store.load();
+    }, [store]);
+    import_react11.default.useEffect(() => {
       if (open && controller.catalog.getSnapshot().status === "idle") void controller.catalog.load();
     }, [open, controller]);
-    import_react13.default.useLayoutEffect(() => {
-      if (!active || editing || deleting || busy || returnId.current === null) return;
+    import_react11.default.useLayoutEffect(() => {
+      if (editing || deleting || busy || returnId.current === null) return;
       const buttons = [...list.current.querySelectorAll("[data-template-action]")];
       const target = buttons.find((button) => button.dataset.templateAction === returnId.current) ?? buttons[0];
       target?.focus();
       returnId.current = null;
-    }, [active, editing, busy, deleting]);
-    if (!active) return null;
+    }, [editing, busy, deleting]);
     const startEdit = (item) => {
       setError(null);
       setDeleting(null);
       returnId.current = item.id ?? "";
-      setEditing(item.id === DEFAULT_ID ? {
-        ...item,
-        name: displayName(item),
-        description: displayDescription(item),
-        originalName: item.name,
-        model: savedDefault,
-        modelRevision,
-        modelChanged: false
-      } : { ...item });
+      setEditing(item.id === DEFAULT_ID ? { ...item, name: displayName(item), description: displayDescription(item), originalName: item.name } : { ...item });
     };
     const dismiss = () => {
       if (submitting.current || store.getSnapshot().saving) return;
@@ -2652,12 +1677,15 @@ var client = (() => {
       model: null,
       permission: null
     });
-    const patch = (delta) => {
+    const patch = import_react11.default.useCallback((delta) => {
       if (submitting.current || store.getSnapshot().saving) return false;
-      setEditing((cur) => cur && { ...cur, ...delta });
+      const current = draftStore.getSnapshot();
+      if (!current) return false;
+      draftStore.set({ ...current, ...delta });
       setError(null);
       return true;
-    };
+    }, [draftStore, store]);
+    const setModel = import_react11.default.useCallback((model) => patch({ model }), [patch]);
     const save = async () => {
       if (!editing || submitting.current || store.getSnapshot().saving || invalidModel || modelsPending) return;
       if (!editing.name.trim()) {
@@ -2665,36 +1693,24 @@ var client = (() => {
         nameInput.current?.focus();
         return;
       }
-      if (isDefault && editing.modelChanged && editing.modelRevision !== modelRevision) {
-        setError("tplModelConflict");
-        return;
-      }
       submitting.current = true;
-      if (isDefault) setSavingDefault(true);
       setError(null);
       try {
         const input = {
           name: isDefault && editing.name === t("tplDefaultName") && editing.originalName === DEFAULT_NAME ? DEFAULT_NAME : editing.name,
           systemPrompt: editing.systemPrompt,
           avatar: editing.avatar,
-          ...isDefault ? {} : { model: editing.model, description: editing.description },
-          permission: editing.permission
+          model: editing.model,
+          permission: editing.permission,
+          ...isDefault ? {} : { description: editing.description }
         };
         if (editing.id) await store.update(editing.id, input);
         else await store.create(input);
-        if (isDefault && editing.modelChanged) {
-          const saved = await controller.saveDefault(editing.model, editing.modelRevision, generation).catch(() => false);
-          if (!saved) {
-            setError("tplModelFailed");
-            return;
-          }
-        }
         setEditing(null);
       } catch (e) {
         setError(e?.code === "duplicate-name" ? "tplDuplicate" : "tplSaveFailed");
       } finally {
         submitting.current = false;
-        if (isDefault) setSavingDefault(false);
       }
     };
     const remove = async (item) => {
@@ -2716,7 +1732,7 @@ var client = (() => {
     let editor = null;
     if (editing) {
       const invalidName = error === "tplNameRequired" || error === "tplDuplicate";
-      editor = h11(
+      editor = h9(
         "dialog",
         {
           ref: dialog,
@@ -2734,27 +1750,23 @@ var client = (() => {
             if (event.key === "Escape" && (event.repeat || event.nativeEvent.isComposing)) event.preventDefault();
           }
         },
-        h11(
+        h9(
           "header",
           { className: "sbs-tpl-form-head" },
-          h11("h2", { className: "sbs-heading", id: `${id}-title` }, t(editing.id ? "tplEditTitle" : "tplCreateTitle")),
-          h11(
-            "button",
-            { type: "button", className: "sbs-tpl-close", disabled: busy, onClick: dismiss, "aria-label": t("tplClose") },
-            h11(
-              "svg",
-              { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": true },
-              h11("path", { d: "M4 4l8 8M4 12l8-8", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" })
-            )
+          h9("h2", { className: "sbs-heading", id: `${id}-title` }, t(editing.id ? "tplEditTitle" : "tplCreateTitle")),
+          h9(
+            import_client6.Button,
+            { size: "sm", disabled: busy, onClick: dismiss, "aria-label": t("tplClose") },
+            h9(import_client6.IconCloseOutlineRegular, { size: 16 })
           )
         ),
-        h11(
+        h9(
           "div",
           { className: "sbs-tpl-form" },
-          h11(
+          h9(
             "div",
             { className: "sbs-avatar-chips", role: "group", "aria-label": t("tplAvatar") },
-            AVATARS.map((a) => h11("button", {
+            AVATARS.map((a) => h9("button", {
               key: a.id,
               type: "button",
               className: "sbs-avatar-chip",
@@ -2764,12 +1776,11 @@ var client = (() => {
               "aria-label": t(`avatar_${a.id}`),
               title: t(`avatar_${a.id}`),
               onClick: () => patch({ avatar: a.id })
-            }, h11("img", { src: a.src, width: 28, height: 28, alt: "" })))
+            }, h9("img", { src: a.src, width: 28, height: 28, alt: "" })))
           ),
-          h11("label", { className: "sbs-label", htmlFor: `${id}-name` }, t("tplName")),
-          h11("input", {
+          h9("label", { className: "sbs-label", htmlFor: `${id}-name` }, t("tplName")),
+          h9(import_client6.Input, {
             id: `${id}-name`,
-            className: "sbs-input",
             value: editing.name,
             maxLength: 64,
             disabled: busy,
@@ -2779,9 +1790,9 @@ var client = (() => {
             "aria-describedby": invalidName ? `${id}-error` : void 0,
             onChange: (e) => patch({ name: e.target.value })
           }),
-          invalidName && h11("p", { id: `${id}-error`, className: "sbs-invalid", role: "alert" }, t(error)),
-          h11("label", { className: "sbs-label", htmlFor: `${id}-desc` }, t("tplDesc")),
-          h11("textarea", {
+          invalidName && h9("p", { id: `${id}-error`, className: "sbs-invalid", role: "alert" }, t(error)),
+          h9("label", { className: "sbs-label", htmlFor: `${id}-desc` }, t("tplDesc")),
+          h9("textarea", {
             id: `${id}-desc`,
             className: `sbs-input sbs-tpl-textarea${isDefault ? " sbs-tpl-fixed" : ""}`,
             value: editing.description ?? "",
@@ -2791,9 +1802,9 @@ var client = (() => {
             "aria-describedby": isDefault ? `${id}-desc-fixed` : void 0,
             onChange: isDefault ? void 0 : (e) => patch({ description: e.target.value })
           }),
-          isDefault && h11("p", { id: `${id}-desc-fixed`, className: "sbs-hint" }, t("tplDescFixed")),
-          h11("label", { className: "sbs-label", htmlFor: `${id}-system` }, t("tplSystemPrompt")),
-          h11("textarea", {
+          isDefault && h9("p", { id: `${id}-desc-fixed`, className: "sbs-hint" }, t("tplDescFixed")),
+          h9("label", { className: "sbs-label", htmlFor: `${id}-system` }, t("tplSystemPrompt")),
+          h9("textarea", {
             id: `${id}-system`,
             className: "sbs-input sbs-tpl-textarea sbs-tpl-system",
             value: editing.systemPrompt ?? "",
@@ -2801,41 +1812,40 @@ var client = (() => {
             disabled: busy,
             onChange: (e) => patch({ systemPrompt: e.target.value })
           }),
-          h11(
+          h9(
             "div",
             { className: "sbs-toggle-row sbs-choice-row" },
-            h11(
+            h9(
               "div",
               { className: "sbs-toggle-label" },
-              h11("p", { className: "sbs-label" }, t("tplModel")),
-              h11("p", { className: "sbs-hint", id: `${id}-model` }, t(isDefault ? "defaultHint" : "tplModelHint")),
-              invalidModel && h11("p", { className: "sbs-invalid", role: "alert" }, t("tplUnauthorized"))
+              h9("p", { className: "sbs-label" }, t("tplModel")),
+              h9("p", { className: "sbs-hint", id: `${id}-model` }, t("tplModelHint")),
+              invalidModel && h9("p", { className: "sbs-invalid", role: "alert" }, t("tplUnauthorized"))
             ),
-            h11(SubagentPicker, {
+            h9(SubagentPicker, {
               ...hooks,
               useDocumentPortal: useDialogPortal,
               catalog: controller.catalog,
               t,
-              allowed: isDefault ? null : allowed,
+              allowed,
               value: editing.model,
-              retained: [editing.model],
-              onChange: (model) => patch({ model, modelChanged: true }),
-              unsetLabel: t(isDefault ? "defaultInherit" : "tplModelInherit"),
+              onChange: setModel,
+              unsetLabel: t("tplModelInherit"),
               labelText: t("tplModel"),
               hintId: `${id}-model`,
-              locked: busy || modelsPending || isDefault && !defaultWritable
+              locked: busy || modelsPending
             })
           ),
-          h11(
+          h9(
             "div",
             { className: "sbs-toggle-row sbs-choice-row" },
-            h11(
+            h9(
               "div",
               { className: "sbs-toggle-label" },
-              h11("p", { className: "sbs-label" }, t("tplPermission")),
-              h11("p", { className: "sbs-hint", id: `${id}-permission` }, t("tplPermissionHint"))
+              h9("p", { className: "sbs-label" }, t("tplPermission")),
+              h9("p", { className: "sbs-hint", id: `${id}-permission` }, t("tplPermissionHint"))
             ),
-            h11(ChoiceMenu, {
+            h9(ChoiceMenu, {
               label: t("tplPermission"),
               hintId: `${id}-permission`,
               options: ["", ...PERMISSIONS].map((key) => ({ id: key, label: permissionLabel(t, key) })),
@@ -2845,15 +1855,15 @@ var client = (() => {
             })
           )
         ),
-        h11(
+        h9(
           "footer",
           { className: "sbs-actions" },
-          error && !invalidName && h11("p", { className: "sbs-invalid", role: "alert" }, t(error)),
-          modelsPending && h11("p", { className: "sbs-notice", role: "status" }, t("loadingSettings")),
-          h11("button", { type: "button", className: "sbs-reset", disabled: busy, onClick: dismiss }, t("tplCancel")),
-          h11(
-            "button",
-            { type: "button", className: "sbs-save", disabled: busy || modelsPending || invalidModel, onClick: save },
+          error && !invalidName && h9("p", { className: "sbs-invalid", role: "alert" }, t(error)),
+          modelsPending && h9("p", { className: "sbs-notice", role: "status" }, t("loadingSettings")),
+          h9(import_client6.Button, { size: "sm", disabled: busy, onClick: dismiss }, t("tplCancel")),
+          h9(
+            import_client6.Button,
+            { type: "button", variant: "primary", size: "sm", disabled: busy || modelsPending || invalidModel, onClick: save },
             busy ? t("saving") : t("save")
           )
         )
@@ -2861,7 +1871,7 @@ var client = (() => {
     }
     let confirm = null;
     if (deletingItem) {
-      confirm = h11(
+      confirm = h9(
         "dialog",
         {
           ref: confirmDialog,
@@ -2878,90 +1888,85 @@ var client = (() => {
             if (event.key === "Escape" && (event.repeat || event.nativeEvent.isComposing)) event.preventDefault();
           }
         },
-        h11(
+        h9(
           "header",
           { className: "sbs-tpl-form-head" },
-          h11("h2", { className: "sbs-heading", id: `${id}-delete-title` }, t("tplDeleteTitle")),
-          h11(
-            "button",
-            { type: "button", className: "sbs-tpl-close", disabled: busy, onClick: dismissDelete, "aria-label": t("tplClose") },
-            h11(
-              "svg",
-              { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": true },
-              h11("path", { d: "M4 4l8 8M4 12l8-8", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" })
-            )
+          h9("h2", { className: "sbs-heading", id: `${id}-delete-title` }, t("tplDeleteTitle")),
+          h9(
+            import_client6.Button,
+            { size: "sm", disabled: busy, onClick: dismissDelete, "aria-label": t("tplClose") },
+            h9(import_client6.IconCloseOutlineRegular, { size: 16 })
           )
         ),
-        h11(
+        h9(
           "div",
           { className: "sbs-tpl-form" },
-          h11("p", { className: "sbs-label" }, displayName(deletingItem)),
-          h11("p", { className: "sbs-hint", id: `${id}-delete-warning` }, t("tplDeleteWarning"))
+          h9("p", { className: "sbs-label" }, displayName(deletingItem)),
+          h9("p", { className: "sbs-hint", id: `${id}-delete-warning` }, t("tplDeleteWarning"))
         ),
-        h11(
+        h9(
           "footer",
           { className: "sbs-actions" },
-          error && h11("p", { className: "sbs-invalid", role: "alert" }, t(error)),
-          h11("button", { type: "button", className: "sbs-reset", ref: confirmCancel, disabled: busy, onClick: dismissDelete }, t("tplCancel")),
-          h11(
-            "button",
-            { type: "button", className: "sbs-save sbs-delete", disabled: busy, onClick: () => remove(deletingItem) },
+          error && h9("p", { className: "sbs-invalid", role: "alert" }, t(error)),
+          h9(import_client6.Button, { size: "sm", ref: confirmCancel, disabled: busy, onClick: dismissDelete }, t("tplCancel")),
+          h9(
+            import_client6.Button,
+            { variant: "primary", size: "sm", disabled: busy, onClick: () => remove(deletingItem) },
             busy ? t("saving") : t("tplConfirmDelete")
           )
         )
       );
     }
-    return h11(
+    return h9(
       "div",
       { className: "sbs-tpl", ref: list, "aria-busy": busy },
-      h11(
+      h9(
         "div",
         { className: "sbs-tpl-head" },
-        h11("h2", { className: "sbs-heading" }, t("tplTitle")),
-        h11(import_client2.Button, { variant: "primary", size: "sm", "data-template-action": "", "aria-haspopup": "dialog", disabled: busy, onClick: startCreate }, t("tplCreate"))
+        h9("h2", { className: "sbs-heading" }, t("tplTitle")),
+        h9(import_client6.Button, { variant: "primary", size: "sm", "data-template-action": "", "aria-haspopup": "dialog", disabled: busy, onClick: startCreate }, t("tplCreate"))
       ),
       editor,
       confirm,
-      !editing && error && h11("p", { className: "sbs-invalid", role: "alert" }, t(error)),
-      state.status === "loading" && state.items.length === 0 ? h11("p", { className: "sbs-notice", role: "status" }, t("tplLoading")) : null,
-      state.status === "error" ? h11(
+      state.status === "loading" && state.items.length === 0 ? h9("p", { className: "sbs-notice", role: "status" }, t("tplLoading")) : null,
+      state.status === "error" ? h9(
         "div",
         { className: "sbs-catalog-error", role: "alert" },
-        h11("span", null, t("tplLoadFailed")),
-        h11(import_client2.Button, { variant: "ghost", size: "sm", disabled: busy, onClick: () => {
+        h9("span", null, t("tplLoadFailed")),
+        h9(import_client6.Button, { variant: "ghost", size: "sm", disabled: busy, onClick: () => {
           void store.load();
         } }, t("retry"))
       ) : null,
-      state.items.length === 0 && state.status === "ready" ? h11("p", { className: "sbs-notice" }, t("tplEmpty")) : null,
-      h11(
+      state.items.length === 0 && state.status === "ready" ? h9("p", { className: "sbs-notice" }, t("tplEmpty")) : null,
+      h9(
         "div",
         { className: "sbs-tpl-list" },
-        state.items.map((item) => h11(
+        state.items.map((item) => h9(
           "div",
           { key: item.id, className: "sbs-tpl-card" },
-          h11("img", { className: "sbs-tpl-avatar", src: resolveAvatar(item.avatar), width: 32, height: 32, alt: "" }),
-          h11(
+          h9("img", { className: "sbs-tpl-avatar", src: resolveAvatar(item.avatar), width: 32, height: 32, alt: "" }),
+          h9(
             "div",
             { className: "sbs-tpl-card-text" },
-            h11(
+            h9(
               "div",
               { className: "sbs-head-row" },
-              h11("p", { className: "sbs-label" }, displayName(item)),
-              item.id === DEFAULT_ID && h11("span", { className: "sbs-badge" }, t("tplDefaultBadge"))
+              h9("p", { className: "sbs-label" }, displayName(item)),
+              item.id === DEFAULT_ID && h9(import_client6.Tag, { tone: "neutral" }, t("tplDefaultBadge"))
             ),
-            displayDescription(item) ? h11("p", { className: "sbs-hint" }, displayDescription(item)) : null,
-            h11(
+            displayDescription(item) ? h9("p", { className: "sbs-hint" }, displayDescription(item)) : null,
+            h9(
               "p",
               { className: "sbs-tpl-meta" },
               `${modelLabel(item)} · ${permissionLabel(t, item.permission)}`
             ),
-            unauthorized(item.model) && h11("p", { className: "sbs-invalid" }, t("tplUnauthorized"))
+            unauthorized(item.model) && h9("p", { className: "sbs-invalid" }, t("tplUnauthorized"))
           ),
-          h11(
+          h9(
             "div",
             { className: "sbs-tpl-card-actions" },
-            h11(import_client2.Button, { variant: "ghost", size: "sm", "data-template-action": item.id, "aria-haspopup": "dialog", "aria-label": `${t("tplEdit")} ${displayName(item)}`, disabled: busy || item.id === DEFAULT_ID && modelsPending, onClick: () => startEdit(item) }, t("tplEdit")),
-            item.id !== DEFAULT_ID && h11(import_client2.Button, { variant: "ghost", size: "sm", "aria-haspopup": "dialog", "aria-label": `${t("tplDelete")} ${item.name}`, disabled: busy, onClick: () => {
+            h9(import_client6.Button, { variant: "ghost", size: "sm", "data-template-action": item.id, "aria-haspopup": "dialog", "aria-label": `${t("tplEdit")} ${displayName(item)}`, disabled: busy, onClick: () => startEdit(item) }, t("tplEdit")),
+            item.id !== DEFAULT_ID && h9(import_client6.Button, { variant: "ghost", size: "sm", "aria-haspopup": "dialog", "aria-label": `${t("tplDelete")} ${item.name}`, disabled: busy, onClick: () => {
               setError(null);
               returnId.current = item.id;
               setDeleting(item.id);
@@ -2973,55 +1978,45 @@ var client = (() => {
   }
 
   // src/styles.css
-  var styles_default = "/* Subagents settings page. Typography, spacing, controls and focus mirror the\n   DSH official settings form (primitives settings-form / Switch) and the\n   DSH 硅基配置 page, using host theme tokens only. Classes are plugin-prefixed. */\n.sbs-page {\n  box-sizing: border-box;\n  min-width: 0;\n  overflow-wrap: anywhere;\n  height: 100%;\n  overflow-y: auto;\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-embedded { min-width: 0; color: var(--dsw-alias-label-primary); }\n.sbs-page :is(button, [role='tabpanel']):focus-visible {\n  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));\n  outline-offset: 1px;\n}\n/* Tablist placement only; markup, indicator and keyboard walk come from the\n   official SegmentedTabs primitive. */\n.sbs-tablist { display: inline-grid; max-width: 100%; margin: 8px 0 24px; }\n.sbs-tpl, .sbs-tpl-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }\n.sbs-tpl-head, .sbs-tpl-form-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }\n.sbs-tpl-dialog {\n  --sbs-gutter: clamp(16px, 4vw, 24px);\n  position: fixed; inset: 0; margin: auto; padding: 0; box-sizing: border-box;\n  width: min(600px, 100% - 24px); max-width: none;\n  max-height: calc(100dvh - 2 * max(12px, var(--dsh-frame-overlay-top, 20px)));\n  overflow: hidden; border: none; border-radius: var(--dsw-radius-panel, 16px);\n  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2);\n  box-shadow: var(--dsw-elevation-prominent); font: inherit; pointer-events: auto;\n}\n.sbs-tpl-dialog[open] { display: flex; flex-direction: column; }\n.sbs-tpl-confirm { width: min(420px, 100% - 24px); }\n.sbs-tpl-confirm .sbs-tpl-form { gap: 6px; padding-bottom: 12px; }\n.sbs-save.sbs-delete { background: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-label-primary-foreground); }\n.sbs-tpl-dialog::backdrop { background: var(--dsw-alias-bg-mask-1); backdrop-filter: var(--dsw-mask-blur); pointer-events: auto; }\n.sbs-tpl-form-head { flex: none; padding: 14px var(--sbs-gutter) 10px; }\n.sbs-tpl-form-head .sbs-heading { font-size: 16px; font-weight: 500; }\n.sbs-tpl-close {\n  display: grid; place-items: center; flex: none; width: 30px; height: 30px;\n  border: none; border-radius: var(--dsw-radius-md); background: transparent;\n  color: var(--dsw-alias-label-secondary); cursor: pointer;\n}\n@media (hover: hover) {\n  .sbs-tpl-close:enabled:hover { background: var(--dsw-alias-interactive-bg-hover); }\n}\n.sbs-tpl-form {\n  min-height: 0; padding: 6px var(--sbs-gutter) 16px; gap: 8px;\n  overflow-y: auto; overscroll-behavior: contain; container-type: inline-size;\n}\n.sbs-tpl-form > * { flex: none; }\n.sbs-tpl-form > :is(label, .sbs-choice-row) { margin-top: 6px; }\n.sbs-tpl-form .sbs-choice-row { align-items: center; }\n.sbs-tpl-form .sbs-toggle-label { flex: 1 1 50%; }\n.sbs-tpl-form .sbs-model-field { flex: 1 1 45%; }\n.sbs-tpl-form .sbs-model-field > div { max-width: 100%; }\n.sbs-tpl-form .sbs-control { max-width: 48%; }\n.sbs-tpl-form .sbs-choice-row .sbs-hint { margin-top: 3px; }\n.sbs-tpl-form .sbs-label { flex: none; }\n.sbs-tpl-dialog .sbs-actions {\n  flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 14px;\n  padding: 14px var(--sbs-gutter); border-top: 1px solid var(--dsw-alias-border-l1);\n}\n.sbs-tpl-dialog .sbs-actions p { flex: 1; min-width: 0; }\n.sbs-tpl-dialog .sbs-actions button { flex: none; min-height: 32px; font-size: 13px; }\n.sbs-tpl-dialog .sbs-actions .sbs-reset { padding-inline: 6px; }\n.sbs-tpl-list { display: flex; flex-direction: column; gap: 8px; }\n.sbs-tpl-card {\n  display: flex; align-items: center; gap: 12px; padding: 12px 16px;\n  border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-xl);\n  background: var(--dsw-alias-settings-card-fill);\n}\n.sbs-tpl-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }\n.sbs-tpl-card-actions { display: flex; gap: 12px; flex: none; flex-wrap: wrap; max-width: 100%; }\n.sbs-tpl-card-actions .sbs-delete { color: var(--dsw-alias-state-error-primary); }\n.sbs-tpl-meta { margin: 0; font-size: 11px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }\n.sbs-tpl-avatar { border-radius: var(--dsw-radius-md); object-fit: contain; flex: none; display: block; }\n.sbs-avatar-chips { display: flex; gap: 8px; flex-wrap: wrap; }\n.sbs-avatar-chip {\n  padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-layer-1); cursor: pointer;\n}\n.sbs-avatar-chip[data-on] { border-color: var(--dsw-alias-brand-primary); box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary); }\n.sbs-avatar-chip img { display: block; object-fit: contain; }\n.sbs-input.sbs-tpl-textarea { height: auto; min-height: 72px; padding: 8px 12px; resize: vertical; }\n.sbs-input.sbs-tpl-system { min-height: 132px; }\n\n/* Dropdown mirroring the DSH 硅基配置 / official settings menu (sbs- prefixed). */\n.sbs-control {\n  position: relative;\n  anchor-scope: --sbs-anchor;\n  max-width: 100%;\n  margin-inline-start: auto;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n}\n.sbs-select {\n  anchor-name: --sbs-anchor;\n  min-width: 0;\n  overflow-wrap: anywhere;\n  display: inline-flex;\n  align-items: center;\n  gap: 12px;\n  min-height: 36px;\n  padding: 0 14px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-module-platform);\n  color: var(--dsw-alias-label-primary);\n  font: inherit;\n  font-size: 14px;\n  line-height: 22px;\n  cursor: pointer;\n}\n.sbs-select:disabled { opacity: 0.5; cursor: default; }\n.sbs-control svg { flex: none; }\n.sbs-menu {\n  position: absolute;\n  inset: calc(100% + 4px) 0 auto auto;\n  z-index: 100;\n  box-sizing: border-box;\n  width: max-content;\n  min-width: min(144px, 100vw - 24px);\n  max-width: min(360px, 100vw - 24px);\n  max-height: calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));\n  overflow: auto;\n  margin: 0;\n  padding: 4px;\n  border: 0;\n  border-radius: var(--dsw-radius-lg);\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);\n  box-shadow: var(--dsw-elevation-prominent);\n  background: var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3));\n  backdrop-filter: var(--dsw-menu-backdrop-filter, none);\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-menu[popover] {\n  position: fixed;\n  position-anchor: --sbs-anchor;\n  --sbs-window-top: max(12px, var(--dsh-frame-overlay-top, 12px));\n  inset: max(var(--sbs-window-top), anchor(bottom) + 4px) max(12px, anchor(right)) 12px 12px;\n  justify-self: end;\n  align-self: start;\n  height: fit-content;\n  position-try-fallbacks: --sbs-above, --sbs-window;\n}\n@position-try --sbs-above {\n  top: var(--sbs-window-top);\n  bottom: max(12px, anchor(top) + 4px);\n  align-self: end;\n}\n@position-try --sbs-window {\n  inset: var(--sbs-window-top) 12px 12px;\n  align-self: center;\n}\n.sbs-menu button {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  text-align: start;\n  overflow-wrap: anywhere;\n  gap: 6px;\n  width: 100%;\n  min-height: 34px;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  font-size: 13px;\n  line-height: 20px;\n  cursor: pointer;\n}\n.sbs-menu button:focus-visible { background: var(--dsw-alias-interactive-bg-hover); outline: none; }\n@media (hover: hover) {\n  .sbs-select:enabled:hover, .sbs-menu button:hover { background: var(--dsw-alias-interactive-bg-hover); }\n}\n.sbs-head {\n  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));\n  padding-bottom: 8px;\n}\n.sbs-title { margin: 0; font-size: 20px; font-weight: 500; line-height: 28px; }\n.sbs-desc { margin: 4px 0 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }\n.sbs-body { display: flex; flex-direction: column; padding-bottom: 48px; container-type: inline-size; }\n.sbs-body > section { min-width: 0; }\n.sbs-section { min-width: 0; padding: 16px 0; }\n.sbs-heading {\n  margin: 0;\n  font-size: 13px;\n  font-weight: 600;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-limits {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));\n  gap: 16px;\n}\n.sbs-field { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; min-width: 0; }\n.sbs-head-row, .sbs-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }\n.sbs-label-group { display: flex; align-items: center; min-width: 0; flex: 1 1 auto; gap: 4px; }\n.sbs-badge {\n  background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-label-secondary);\n  padding: 2px 6px; border-radius: var(--dsw-radius-sm); font-size: 11px;\n}\n.sbs-label {\n  flex: 0 1 auto;\n  min-width: 0;\n  margin: 0;\n  font-size: 13px;\n  font-weight: 500;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-help-button {\n  display: inline-flex; align-items: center; justify-content: center;\n  flex: none; width: 24px; height: 24px; padding: 0;\n  border: 0; border-radius: var(--dsw-radius-sm);\n  background: none; color: var(--dsw-alias-label-tertiary); cursor: pointer;\n}\n.sbs-help-button[aria-expanded='true'] { background: var(--dsw-alias-bg-layer-4); color: var(--dsw-alias-label-secondary); }\n@media (hover: hover) {\n  .sbs-help-button:hover { background: var(--dsw-alias-bg-layer-4); color: var(--dsw-alias-label-secondary); }\n}\n.sbs-help-button:focus-visible {\n  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: 1px;\n}\n.sbs-help { padding: 10px 0 0; margin: 0; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-secondary); }\n.sbs-help p { margin: 0; }\n.sbs-help table { margin: 6px 0; text-align: start; }\n.sbs-help th { padding-inline-end: 12px; }\n.sbs-input {\n  box-sizing: border-box; width: 100%; height: 34px; padding: 0 12px;\n  border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-layer-3);\n  font: inherit; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums;\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-input:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); }\n.sbs-input:disabled { color: var(--dsw-alias-label-tertiary); cursor: default; }\n.sbs-input[aria-invalid='true'] { border-color: var(--dsw-alias-state-error-primary); }\n.sbs-input.sbs-tpl-fixed {\n  resize: none; cursor: default;\n  color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-module-platform);\n}\n.sbs-invalid { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-error-primary); }\n.sbs-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }\n.sbs-notice { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }\n.sbs-permission { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 0; }\n.sbs-toggle-row {\n  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;\n  font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-primary);\n}\n.sbs-toggle-label { flex: 1; min-width: 0; }\n.sbs-model-field { flex: 1 1 220px; min-width: 0; max-width: 100%; display: flex; justify-content: flex-end; }\n.sbs-selection { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }\n.sbs-catalog-error {\n  display: flex; align-items: center; justify-content: space-between; gap: 12px;\n  font-size: 12px; color: var(--dsw-alias-state-error-primary);\n}\n.sbs-catalog-error button {\n  border: 0; padding: 0; background: transparent;\n  color: var(--dsw-alias-brand-primary); cursor: pointer; font: inherit; font-size: 12px;\n}\n.sbs-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 16px; }\n.sbs-failed { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-error-primary); }\n.sbs-save {\n  appearance: none; border: 1px solid transparent; border-radius: var(--dsw-radius-md);\n  padding: 5px 14px; font: inherit; font-size: 13px; line-height: 1.5; cursor: pointer;\n  background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-layer-3);\n}\n.sbs-save:disabled { opacity: 0.4; cursor: default; }\n.sbs-save:focus-visible {\n  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: 1px;\n}\n.sbs-reset {\n  border: none; background: none; padding: 0; min-height: 24px; font: inherit; font-size: 12px; line-height: 1.5;\n  color: var(--dsw-alias-label-secondary); cursor: pointer;\n}\n@media (hover: hover) {\n  .sbs-reset:hover:not(:disabled) { color: var(--dsw-alias-label-primary); }\n}\n.sbs-reset:disabled, .sbs-avatar-chip:disabled { opacity: 0.5; cursor: default; }\n@container (max-width: 460px) {\n  .sbs-choice-row { flex-direction: column; gap: 8px; }\n  .sbs-choice-row .sbs-model-field { flex: none; width: 100%; justify-content: flex-start; }\n  .sbs-choice-row .sbs-control { margin-inline-start: 0; }\n  .sbs-tpl-form .sbs-choice-row { align-items: stretch; }\n  .sbs-tpl-form .sbs-toggle-label { flex: none; }\n  .sbs-tpl-form .sbs-control { max-width: 100%; align-self: flex-start; }\n  .sbs-tpl-card { flex-wrap: wrap; }\n  .sbs-tpl-card-actions { width: 100%; justify-content: flex-end; }\n  .sbs-tpl-head, .sbs-tpl-form-head { flex-wrap: wrap; }\n  .sbs-failed { flex-basis: 100%; }\n}\n";
+  var styles_default = ".sbs-page {\n  box-sizing: border-box;\n  min-width: 0;\n  overflow-wrap: anywhere;\n  height: 100%;\n  overflow-y: auto;\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-avatar-chip:focus-visible, .sbs-select:focus-visible {\n  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));\n  outline-offset: 1px;\n}\n.sbs-tpl, .sbs-tpl-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }\n.sbs-tpl-head, .sbs-tpl-form-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }\n.sbs-tpl-dialog {\n  --sbs-gutter: clamp(16px, 4vw, 24px);\n  position: fixed; inset: 0; margin: auto; padding: 0; box-sizing: border-box;\n  width: min(600px, 100% - 24px); max-width: none;\n  max-height: calc(100dvh - 2 * max(12px, var(--dsh-frame-overlay-top, 20px)));\n  overflow: hidden; border: none; border-radius: var(--dsw-radius-panel, 16px);\n  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2);\n  box-shadow: var(--dsw-elevation-prominent); font: inherit; pointer-events: auto;\n}\n.sbs-tpl-dialog[open] { display: flex; flex-direction: column; }\n.sbs-tpl-confirm { width: min(420px, 100% - 24px); }\n.sbs-tpl-confirm .sbs-tpl-form { gap: 6px; padding-bottom: 12px; }\n.sbs-tpl-dialog::backdrop { background: var(--dsw-alias-bg-mask-1); backdrop-filter: var(--dsw-mask-blur); pointer-events: auto; }\n.sbs-tpl-form-head { flex: none; padding: 14px var(--sbs-gutter) 10px; }\n.sbs-tpl-form-head .sbs-heading { font-size: 16px; font-weight: 500; }\n.sbs-tpl-form {\n  min-height: 0; padding: 6px var(--sbs-gutter) 16px; gap: 8px;\n  overflow-y: auto; overscroll-behavior: contain; container-type: inline-size;\n}\n.sbs-tpl-form > * { flex: none; }\n.sbs-tpl-form > :is(label, .sbs-choice-row) { margin-top: 6px; }\n.sbs-tpl-form .sbs-choice-row { align-items: center; }\n.sbs-tpl-form .sbs-toggle-label { flex: 1 1 50%; }\n.sbs-tpl-form .sbs-model-field { flex: 1 1 45%; }\n.sbs-tpl-form .sbs-model-field > div { max-width: 100%; }\n.sbs-tpl-form .sbs-control { max-width: 48%; }\n.sbs-tpl-form .sbs-choice-row .sbs-hint { margin-top: 3px; }\n.sbs-tpl-form .sbs-label { flex: none; }\n.sbs-tpl-dialog .sbs-actions {\n  flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 14px;\n  padding: 14px var(--sbs-gutter); border-top: 1px solid var(--dsw-alias-border-l1);\n}\n.sbs-tpl-dialog .sbs-actions p { flex: 1; min-width: 0; }\n.sbs-tpl-list { display: flex; flex-direction: column; gap: 8px; }\n.sbs-tpl-card {\n  display: flex; align-items: center; gap: 12px; padding: 12px 16px;\n  border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-xl);\n  background: var(--dsw-alias-settings-card-fill);\n}\n.sbs-tpl-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }\n.sbs-tpl-card-actions { display: flex; gap: 12px; flex: none; flex-wrap: wrap; max-width: 100%; }\n.sbs-tpl-meta { margin: 0; font-size: 11px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }\n.sbs-tpl-avatar { border-radius: var(--dsw-radius-md); object-fit: contain; flex: none; display: block; }\n.sbs-avatar-chips { display: flex; gap: 8px; flex-wrap: wrap; }\n.sbs-avatar-chip {\n  padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-layer-1); cursor: pointer;\n}\n.sbs-avatar-chip[data-on] { border-color: var(--dsw-alias-brand-primary); box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary); }\n.sbs-avatar-chip img { display: block; object-fit: contain; }\n.sbs-input.sbs-tpl-textarea { height: auto; min-height: 72px; padding: 8px 12px; resize: vertical; }\n.sbs-input.sbs-tpl-system { min-height: 132px; }\n\n/* Dropdown mirroring the DSH 硅基配置 / official settings menu (sbs- prefixed). */\n.sbs-control {\n  position: relative;\n  anchor-scope: --sbs-anchor;\n  max-width: 100%;\n  margin-inline-start: auto;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n}\n.sbs-select {\n  anchor-name: --sbs-anchor;\n  min-width: 0;\n  overflow-wrap: anywhere;\n  display: inline-flex;\n  align-items: center;\n  gap: 12px;\n  min-height: 36px;\n  padding: 0 14px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-module-platform);\n  color: var(--dsw-alias-label-primary);\n  font: inherit;\n  font-size: 14px;\n  line-height: 22px;\n  cursor: pointer;\n}\n.sbs-select:disabled { opacity: 0.5; cursor: default; }\n.sbs-control svg { flex: none; }\n.sbs-menu {\n  position: absolute;\n  inset: calc(100% + 4px) 0 auto auto;\n  z-index: 100;\n  box-sizing: border-box;\n  width: max-content;\n  min-width: min(144px, 100vw - 24px);\n  max-width: min(360px, 100vw - 24px);\n  max-height: calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));\n  overflow: auto;\n  margin: 0;\n  padding: 4px;\n  border: 0;\n  border-radius: var(--dsw-radius-lg);\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);\n  box-shadow: var(--dsw-elevation-prominent);\n  background: var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3));\n  backdrop-filter: var(--dsw-menu-backdrop-filter, none);\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-menu[popover] {\n  position: fixed;\n  position-anchor: --sbs-anchor;\n  --sbs-window-top: max(12px, var(--dsh-frame-overlay-top, 12px));\n  inset: max(var(--sbs-window-top), anchor(bottom) + 4px) max(12px, anchor(right)) 12px 12px;\n  justify-self: end;\n  align-self: start;\n  height: fit-content;\n  position-try-fallbacks: --sbs-above, --sbs-window;\n}\n@position-try --sbs-above {\n  top: var(--sbs-window-top);\n  bottom: max(12px, anchor(top) + 4px);\n  align-self: end;\n}\n@position-try --sbs-window {\n  inset: var(--sbs-window-top) 12px 12px;\n  align-self: center;\n}\n.sbs-menu button {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  text-align: start;\n  overflow-wrap: anywhere;\n  gap: 6px;\n  width: 100%;\n  min-height: 34px;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  font-size: 13px;\n  line-height: 20px;\n  cursor: pointer;\n}\n.sbs-menu button:focus-visible { background: var(--dsw-alias-interactive-bg-hover); outline: none; }\n@media (hover: hover) {\n  .sbs-select:enabled:hover, .sbs-menu button:hover { background: var(--dsw-alias-interactive-bg-hover); }\n}\n.sbs-head {\n  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));\n  padding-bottom: 8px;\n}\n.sbs-title { margin: 0; font-size: 20px; font-weight: 500; line-height: 28px; }\n.sbs-desc { margin: 4px 0 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }\n.sbs-body { display: flex; flex-direction: column; padding-bottom: 48px; container-type: inline-size; }\n.sbs-heading {\n  margin: 0;\n  font-size: 13px;\n  font-weight: 600;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }\n.sbs-label {\n  flex: 0 1 auto;\n  min-width: 0;\n  margin: 0;\n  font-size: 13px;\n  font-weight: 500;\n  line-height: 1.5;\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-input {\n  box-sizing: border-box; width: 100%; height: 34px; padding: 0 12px;\n  border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-layer-3);\n  font: inherit; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums;\n  color: var(--dsw-alias-label-primary);\n}\n.sbs-input:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); }\n.sbs-input:disabled { color: var(--dsw-alias-label-tertiary); cursor: default; }\n.sbs-input.sbs-tpl-fixed {\n  resize: none; cursor: default;\n  color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-module-platform);\n}\n.sbs-invalid { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-error-primary); }\n.sbs-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }\n.sbs-notice { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-tertiary); }\n.sbs-toggle-row {\n  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;\n  font-size: 13px; line-height: 1.5; color: var(--dsw-alias-label-primary);\n}\n.sbs-toggle-label { flex: 1; min-width: 0; }\n.sbs-model-field { flex: 1 1 220px; min-width: 0; max-width: 100%; display: flex; justify-content: flex-end; }\n.sbs-catalog-error {\n  display: flex; align-items: center; justify-content: space-between; gap: 12px;\n  font-size: 12px; color: var(--dsw-alias-state-error-primary);\n}\n.sbs-avatar-chip:disabled { opacity: 0.5; cursor: default; }\n@container (max-width: 460px) {\n  .sbs-choice-row { flex-direction: column; gap: 8px; }\n  .sbs-choice-row .sbs-model-field { flex: none; width: 100%; justify-content: flex-start; }\n  .sbs-choice-row .sbs-control { margin-inline-start: 0; }\n  .sbs-tpl-form .sbs-choice-row { align-items: stretch; }\n  .sbs-tpl-form .sbs-toggle-label { flex: none; }\n  .sbs-tpl-form .sbs-control { max-width: 100%; align-self: flex-start; }\n  .sbs-tpl-card { flex-wrap: wrap; }\n  .sbs-tpl-card-actions { width: 100%; justify-content: flex-end; }\n  .sbs-tpl-head, .sbs-tpl-form-head { flex-wrap: wrap; }\n}\n";
 
   // src/SubagentsPanel.js
-  var h12 = import_react14.default.createElement;
-  var tabs = ["settings", "templates"];
-  function SubagentsPanel({ controller, templateStore, templateDraft, t, useDocumentPortal, useDocumentViewport, useMobile, useMediaQuery }) {
-    const [tab, setTab] = import_react14.default.useState("settings");
-    const id = import_react14.default.useId();
-    const generation = import_react14.default.useSyncExternalStore(controller.store.subscribe, () => controller.store.getSnapshot().generation);
+  var h10 = import_react12.default.createElement;
+  function SubagentsPanel({ controller, templateStore, templateDraft, t, useDocumentViewport, useMobile }) {
+    const generation = import_react12.default.useSyncExternalStore(controller.store.subscribe, () => controller.store.getSnapshot().generation);
     const mobile = useMobile();
     const inset = mobile ? 20 : "max(clamp(24px, 4vw, 48px), (100% - 960px) / 2)";
-    const hooks = { useDocumentPortal, useDocumentViewport, useMobile, useMediaQuery };
-    const items = tabs.map((key) => ({
-      value: key,
-      label: t(key === "settings" ? "tabSettings" : "tabTemplates"),
-      id: `${id}-${key}`,
-      panelId: `${id}-${key}-panel`
-    }));
-    return h12(
+    return h10(
       "div",
       { className: "sbs-page" },
-      h12("style", null, styles_default),
-      h12(
+      h10("style", null, styles_default),
+      h10(
         "header",
         { className: "sbs-head", "data-window-drag": "", style: { paddingInline: inset } },
-        h12("h1", { className: "sbs-title" }, t("title")),
-        h12("p", { className: "sbs-desc" }, t("description"))
+        h10("h1", { className: "sbs-title" }, t("title")),
+        h10("p", { className: "sbs-desc" }, t("description"))
       ),
-      h12(
+      h10(
         "div",
         { className: "sbs-body", style: { paddingInline: inset } },
-        h12(import_client3.SegmentedTabs, { items, value: tab, onChange: setTab, label: t("title"), size: "sm", className: "sbs-tablist" }),
-        tabs.map((key) => h12("section", {
-          key,
-          id: `${id}-${key}-panel`,
-          role: "tabpanel",
-          "aria-labelledby": `${id}-${key}`,
-          hidden: tab !== key,
-          tabIndex: 0
-        }, key === "settings" ? tab === key && h12(SubagentsSettings, { controller, t, ...hooks }) : h12(TemplatesManager, { key: generation, active: tab === key, store: templateStore, controller, t, draftStore: templateDraft, ...hooks })))
+        h10(TemplatesManager, {
+          key: generation,
+          store: templateStore,
+          controller,
+          t,
+          draftStore: templateDraft,
+          useDocumentViewport,
+          useMobile
+        })
       )
     );
   }
 
   // src/main.js
   var name = "subagents-silicon-based";
-  var h13 = import_react15.default.createElement;
+  var h11 = import_react13.default.createElement;
   function SubagentsIcon({ size }) {
-    return h13("img", {
+    return h11("img", {
       src: icon_default,
       width: size,
       height: size,
@@ -3032,7 +2027,7 @@ var client = (() => {
   }
   var main_default = {
     name,
-    inject: ["slots", "locale", "configForms", "remote", "remote:models"],
+    inject: ["slots", "locale", "configForms", "modelDirectories"],
     apply(ctx) {
       ctx.effect(() => ctx.locale.register(name, dictionaries));
       const t = ctx.locale.bind(name);
@@ -3042,11 +2037,6 @@ var client = (() => {
       ctx.effect(() => () => templateStore.dispose(), `${name}: template store`);
       const templateDraft = createDraftStore();
       ctx.effect(() => () => templateDraft.dispose(), `${name}: template draft`);
-      const refresh = () => {
-        void controller.refreshCatalog();
-      };
-      ctx.effect(() => ctx.remote.$on("llm/adapters-updated", refresh), `${name}: adapter invalidations`);
-      ctx.effect(() => ctx.remote.$on("settings/document-updated", refresh), `${name}: settings invalidations`);
       ctx.effect(() => ctx.on("connection/reset", () => {
         templateStore.reset();
         templateDraft.clear();
@@ -3056,15 +2046,13 @@ var client = (() => {
         name: "main",
         key: name,
         locale: name
-      }, (props) => h13(SubagentsPanel, {
+      }, (props) => h11(SubagentsPanel, {
         controller,
         templateStore,
         templateDraft,
         t: props.t,
-        useDocumentPortal: props.useDocumentPortal,
         useDocumentViewport: props.useDocumentViewport,
-        useMobile: props.useMobile,
-        useMediaQuery: props.useMediaQuery
+        useMobile: props.useMobile
       })));
       ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
         name: "sidebar.panellist",

@@ -7,6 +7,7 @@ import {
   chartAccessibleName,
   chartModelKey,
   createOpenUiChart,
+  formatTableNumber,
   readChartPalette,
   useOpenUiColorScheme,
   validateChartProps,
@@ -86,11 +87,11 @@ function Image({ props = {} }) {
   const fit = props.fit === 'contain' ? 'contain' : 'cover'
   const radius = radiusValue(props.radius)
   const roundClass = props.radius === 'full' ? ' sbo-round' : ''
-  const [phase, setPhase] = React.useState('idle')
-
-  React.useEffect(() => {
-    setPhase('idle')
-  }, [src])
+  const [request, setRequest] = React.useState(null)
+  // A streaming update can replace the URL. Never render a new src under
+  // the previous click's permission, even for the frame before effects run.
+  const phase = request?.src === src ? request.phase : 'idle'
+  if (request && request.src !== src) setRequest(null)
 
   if (!valid) {
     return h('figure', { className: 'sbo-media sbo-media-blocked' },
@@ -111,7 +112,7 @@ function Image({ props = {} }) {
           loading: 'lazy',
           decoding: 'async',
           referrerPolicy: 'no-referrer',
-          onError: () => setPhase('failed'),
+          onError: () => setRequest({ src, phase: 'failed' }),
         })
         : h('div', { className: 'sbo-media-placeholder', role: phase === 'failed' ? 'alert' : undefined },
           h('p', { className: 'sbo-media-title' }, alt || 'Image'),
@@ -120,7 +121,7 @@ function Image({ props = {} }) {
               ? 'Image failed to load. The link and description are kept.'
               : `Loads from ${hostOf(src)} only after you click.`),
           h('div', { className: 'sbo-media-actions' },
-            h(ActionButton, { onClick: () => setPhase('loaded') }, phase === 'failed' ? 'Retry image' : 'Load image'),
+            h(ActionButton, { onClick: () => setRequest({ src, phase: 'loaded' }) }, phase === 'failed' ? 'Retry image' : 'Load image'),
             h('a', {
               className: 'sbo-media-link',
               href: src,
@@ -193,9 +194,7 @@ function formatCell(value, renderNode, limits) {
   if (isOpenUiElement(value)) {
     return typeof renderNode === 'function' ? renderNode(value) : null
   }
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value.toLocaleString('en-US', { maximumFractionDigits: 2 })
-  }
+  if (typeof value === 'number') return formatTableNumber(value)
   if (typeof value === 'string') return clampText(value, limits.tableCellChars)
   if (typeof value === 'boolean') return value ? 'true' : 'false'
   return ''
@@ -236,8 +235,8 @@ function Chart({ props = {} }) {
   const modelKey = model ? chartModelKey(model) : ''
   const scheme = useOpenUiColorScheme()
   const containerRef = React.useRef(null)
-  const handleRef = React.useRef(null)
-  const [status, setStatus] = React.useState('idle')
+  const [failed, setFailed] = React.useState(false)
+  const table = React.useMemo(() => model && !model.empty ? h(ChartTable, { model }) : null, [modelKey])
 
   React.useEffect(() => {
     if (!model || model.empty) return undefined
@@ -245,28 +244,18 @@ function Chart({ props = {} }) {
     if (!container) return undefined
     let disposed = false
     let handle = null
-    setStatus('loading')
+    setFailed(false)
     createOpenUiChart(container, model, {
       scheme,
       palette: readChartPalette(container),
       isCancelled: () => disposed,
-      onMount: (instance) => {
-        handle = instance
-        handleRef.current = instance
-      },
-    }).then((instance) => {
-      if (disposed || !instance) return
-      handle = instance
-      handleRef.current = instance
-      setStatus('ready')
+      onMount: (instance) => { handle = instance },
     }).catch(() => {
-      if (!disposed) setStatus('failed')
+      if (!disposed) setFailed(true)
     })
     return () => {
       disposed = true
-      const instance = handleRef.current ?? handle
-      handleRef.current = null
-      if (instance) instance.destroy()
+      handle?.destroy()
     }
   }, [modelKey, scheme])
 
@@ -279,7 +268,6 @@ function Chart({ props = {} }) {
       h('div', { className: 'sbo-chart-empty-state', role: 'status' }, 'No chart data'))
   }
   const name = chartAccessibleName(model)
-  const table = buildChartTable(model)
   const percentNote = (model.type === 'pie' || model.type === 'donut') && model.format === 'percent'
     ? ' (percent of total)'
     : ''
@@ -293,29 +281,35 @@ function Chart({ props = {} }) {
         'aria-label': name,
       })),
     h('figcaption', { className: 'sbo-chart-caption' }, caption),
-    status === 'failed'
+    failed
       ? h('p', { className: 'sbo-chart-status', role: 'status' },
         'Chart rendering failed; showing the data table.')
       : null,
-    h('details', { className: 'sbo-chart-data' },
-      h('summary', null, 'Data table'),
-      h('div', { className: 'sbo-table-wrap', tabIndex: 0, role: 'region', 'aria-label': `${name} data table` },
-        h('table', {
-          className: 'sbo-table sbo-chart-table',
-          style: { '--sbo-table-columns': String(table.columns.length) },
-        },
-          h('thead', null,
-            h('tr', null, table.columns.map((column, index) => h('th', {
-              key: index,
-              scope: 'col',
-              className: table.align[index] === 'right' ? 'sbo-table-num' : undefined,
-            }, column)))),
-          h('tbody', null,
-            table.rows.map((row, rowIndex) => h('tr', { key: rowIndex },
-              row.map((cell, columnIndex) => h('td', {
-                key: columnIndex,
-                className: table.align[columnIndex] === 'right' ? 'sbo-table-num' : undefined,
-              }, cell)))))))))
+    table)
+}
+
+function ChartTable({ model }) {
+  const name = chartAccessibleName(model)
+  const table = buildChartTable(model)
+  return h('details', { className: 'sbo-chart-data' },
+    h('summary', null, 'Data table'),
+    h('div', { className: 'sbo-table-wrap', tabIndex: 0, role: 'region', 'aria-label': `${name} data table` },
+      h('table', {
+        className: 'sbo-table sbo-chart-table',
+        style: { '--sbo-table-columns': String(table.columns.length) },
+      },
+        h('thead', null,
+          h('tr', null, table.columns.map((column, index) => h('th', {
+            key: index,
+            scope: 'col',
+            className: table.align[index] === 'right' ? 'sbo-table-num' : undefined,
+          }, column)))),
+        h('tbody', null,
+          table.rows.map((row, rowIndex) => h('tr', { key: rowIndex },
+            row.map((cell, columnIndex) => h('td', {
+              key: columnIndex,
+              className: table.align[columnIndex] === 'right' ? 'sbo-table-num' : undefined,
+            }, cell))))))))
 }
 
 export const openUiDataRenderers = Object.freeze({

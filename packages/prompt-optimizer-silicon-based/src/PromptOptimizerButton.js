@@ -3,7 +3,6 @@ import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './style.css'
 import { canOptimize, failureLabelKey, idleLabelKey, implausibleResult, requestOptimization, resolveModel } from './flow.js'
 import { failureMessage } from './locale.js'
-import { optimizerPreferences } from './preferences.js'
 
 const h = React.createElement
 
@@ -33,8 +32,11 @@ function BusySpinner() {
 }
 
 export function PromptOptimizerButton({
-  t, useInput, readInput, inputActions, modelDirectory, notify, readContext, locked = false,
+  t, useInput, useSession, readInput, inputActions, modelDirectory, notify, readContext, readPreferences, canEdit,
 }) {
+  // The right-hand toolbar slot receives no locked prop. Track session changes
+  // and ask the composer again before starting a request or replacing a draft.
+  const locked = useSession(s => s.removed || (s.subagent !== null && s.subagent.address.mode !== 'continuable')) || !canEdit()
   const idle = useInput(state => idleLabelKey(readInput(state)))
   const [busy, setBusy] = React.useState(false)
   const active = React.useRef(null)
@@ -51,24 +53,21 @@ export function PromptOptimizerButton({
   const label = locked ? t('locked') : t(busy ? 'optimizing' : idle)
 
   async function optimize() {
-    if (active.current || !available || locked) return
+    if (active.current || !available || locked || !canEdit()) return
     const input = readInput()
     if (!canOptimize(input)) return
     const controller = new AbortController()
     active.current = controller
     const draft = input.draft
-    const preferences = optimizerPreferences.getSnapshot()
-    const context = preferences.injectContext && readContext
-      ? readContext({ turns: preferences.contextTurns, maxChars: preferences.contextMaxChars })
-      : undefined
     const span = { start: 0, end: draft.length, draftRev: input.draftRev }
     // Adding an attachment does not increment the host editor revision.
     function stillPlain() {
       const latest = readInput()
-      return latest.draftRev === span.draftRev && canOptimize(latest)
+      return canEdit() && latest.draftRev === span.draftRev && canOptimize(latest)
     }
     setBusy(true)
     try {
+      const preferences = readPreferences()
       const selection = await resolveModel(preferences.model, modelDirectory, controller.signal)
       if (controller.signal.aborted) return
       if (!stillPlain()) return notify('error', t('stale'))
@@ -76,6 +75,9 @@ export function PromptOptimizerButton({
         notify('error', t('noModel'))
         return
       }
+      const context = preferences.injectContext && readContext
+        ? readContext({ turns: preferences.contextTurns, maxChars: preferences.contextMaxChars })
+        : undefined
       const optimized = await requestOptimization({
         text: draft, provider: selection.provider, model: selection.model, context, signal: controller.signal,
       })

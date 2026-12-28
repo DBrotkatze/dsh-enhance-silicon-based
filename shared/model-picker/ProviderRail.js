@@ -1,13 +1,12 @@
 import React from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { isComposing } from './keyboard.js'
 import {
-  RAIL_WIDTH_DEFAULT, RAIL_WIDTH_MIN, RAIL_WIDTH_MAX,
-  clampRailWidth, getRailWidthSnapshot, setRailWidth, subscribeRailWidth,
+  RAIL_WIDTH_MIN,
+  clampRailWidth, getRailWidthSnapshot, getStoredRailWidth, setRailWidth, subscribeRailWidth,
 } from './preferences.js'
 
 const h = React.createElement
-
-const writeRailWidth = (value) => setRailWidth(value)
 
 // The width preference stays subscribed even while the popup is closed, and
 // Host/localStorage updates flow through the shared store's notifications.
@@ -16,7 +15,7 @@ export function useRailWidth(viewportWidth) {
   const [dragW, setDragW] = React.useState(null)
   const resize = React.useRef(null)
   React.useEffect(() => { setDragW(null) }, [stored])
-  const railW = dragW ?? stored
+  const railW = dragW ?? (viewportWidth <= 420 && getStoredRailWidth() === null ? RAIL_WIDTH_MIN : stored)
   const setRailW = (next) => setDragW(clampRailWidth(next))
 
   // Keep the stored preference intact when the layout viewport narrows.
@@ -32,19 +31,19 @@ export function useRailWidth(viewportWidth) {
 
 export function ProviderRail({ sizing, anchorName, groups, activeRail, chooseRail, t }) {
   const { railWidth, railMin, railMax, canResize, setRailW, resize, boundWidth } = sizing
-  const providerButton = (id, label) => h('button', {
-    key: JSON.stringify(id), type: 'button', className: 'lmp-pnav', title: label,
+  const providerButton = (id, label) => h(Button, {
+    key: JSON.stringify(id), size: 'sm', variant: 'ghost',
+    className: 'lmp-pnav', title: label,
     'aria-pressed': activeRail === id,
-    'data-active': activeRail === id ? '' : undefined,
     onClick: () => chooseRail(id),
-  }, label)
+  }, h('span', { className: 'lmp-name' }, label))
 
   return h(
     React.Fragment,
     null,
     h(
       'div',
-      { className: 'lmp-rail', id: `${anchorName}-rail`, role: 'group', 'aria-label': t('all'), style: { flex: `0 0 ${railWidth}px` } },
+      { className: 'lmp-rail scrollable', id: `${anchorName}-rail`, role: 'group', 'aria-label': t('all'), style: { flex: `0 0 ${railWidth}px` } },
       providerButton(null, t('all')),
       groups.map(group => providerButton(group.id, group.displayName)),
     ),
@@ -66,7 +65,7 @@ export function ProviderRail({ sizing, anchorName, groups, activeRail, chooseRai
         next = boundWidth(next)
         if (next === railWidth) return
         setRailW(next)
-        writeRailWidth(next)
+        setRailWidth(next)
       },
       onPointerDown: event => {
         if (!canResize || event.button !== 0) return
@@ -84,7 +83,7 @@ export function ProviderRail({ sizing, anchorName, groups, activeRail, chooseRai
         const drag = resize.current
         if (drag?.pointerId !== event.pointerId) return
         resize.current = null
-        if (drag.last !== undefined) writeRailWidth(drag.last)
+        if (drag.last !== undefined) setRailWidth(drag.last)
       },
     }),
   )

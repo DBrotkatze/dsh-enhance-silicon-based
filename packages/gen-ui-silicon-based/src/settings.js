@@ -33,19 +33,14 @@ export const settingsLocales = {
     'settings.picker.saving': '正在保存…',
     'settings.picker.empty': '暂无可用模型',
     'settings.picker.noResults': '没有匹配的模型',
-    'settings.picker.reasoning': '思考强度',
     'settings.picker.loading': '正在加载模型…',
     'settings.picker.retry': '重试',
     'settings.picker.providerFailure': '请检查以下供应商的配置，修改设置后会自动刷新。',
     'settings.picker.failed': '无法切换模型',
-    'settings.picker.inUse': '当前会话被其他正在运行的 DSH 占用，请退出其他实例后重试。',
     'settings.picker.select': '请选择模型',
     'settings.picker.providerAccount': 'DeepSeek 账号',
-    'settings.picker.providerDefault': '默认',
     'settings.picker.all': '全部供应商',
     'settings.picker.resize': '拖动或用左右方向键调整供应商栏宽度',
-    'settings.picker.back': '返回',
-    'settings.picker.paneUnavailable': '此菜单面板暂不可用。',
   },
   en: {
     'settings.title': 'Generative UI',
@@ -69,19 +64,14 @@ export const settingsLocales = {
     'settings.picker.saving': 'Saving…',
     'settings.picker.empty': 'No models available.',
     'settings.picker.noResults': 'No matching models.',
-    'settings.picker.reasoning': 'Effort',
     'settings.picker.loading': 'Loading models…',
     'settings.picker.retry': 'Retry',
     'settings.picker.providerFailure': 'Check these providers in Settings. The list refreshes when settings change.',
     'settings.picker.failed': 'Could not change the model',
-    'settings.picker.inUse': 'This session is in use by another running DSH instance. Quit the others and try again.',
     'settings.picker.select': 'Select model',
     'settings.picker.providerAccount': 'DeepSeek Account',
-    'settings.picker.providerDefault': 'Default',
     'settings.picker.all': 'All providers',
     'settings.picker.resize': 'Drag or use the arrow keys to resize the provider list',
-    'settings.picker.back': 'Back',
-    'settings.picker.paneUnavailable': 'This menu panel is unavailable.',
   },
 }
 
@@ -179,25 +169,30 @@ function update(field, value) {
     memoryOnly = true
   }
   for (const notify of listeners) notify()
-  genUiHostConfig.sync().catch(() => {})
+  genUiHostConfig?.sync().catch(() => {})
 }
 
 function applyHostSettings(data) {
   if (!data || typeof data !== 'object') return
   const next = normalize(data)
   if (fields.every(field => sameField(field, next[field], snapshot[field]))) return
-  try { window.localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* cache stays in memory */ }
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(next))
+    memoryOnly = false
+  } catch { memoryOnly = true }
   snapshot = withPreservedModel(next, snapshot)
-  memoryOnly = false
   for (const notify of listeners) notify()
 }
 
-const genUiHostConfig = createHostConfig({
-  id: hostId,
-  defaults,
-  collect: () => ({ ...getSnapshot() }),
-  apply: applyHostSettings,
-})
+let genUiHostConfig
+export function connectPreferences() {
+  const config = createHostConfig({ id: hostId, defaults, collect: getSnapshot, apply: applyHostSettings })
+  genUiHostConfig = config
+  return () => {
+    config.dispose()
+    if (genUiHostConfig === config) genUiHostConfig = undefined
+  }
+}
 
 export function useSettings() {
   return React.useSyncExternalStore(subscribe, getSnapshot)
@@ -205,24 +200,3 @@ export function useSettings() {
 
 export const preferences = { subscribe, getSnapshot }
 export function setPreference(field, value) { update(field, value) }
-
-const modelRow = { field: 'model', control: 'model' }
-
-export function registerSettings(ctx, name) {
-  const form = ctx.configForms.get(name)
-  ctx.inject(['siliconSettings'], child => {
-    const t = ctx.locale.bind(name)
-    child.effect(() => child.siliconSettings.registerTab({
-      id: name, order: 20, title: () => t('settings.title'), form,
-      switches: [{ field: 'enabled', label: () => t('settings.enabled') }],
-      store: preferences,
-      rows: fields.map(field => ({
-        field,
-        ...(field === 'model' ? modelRow : { options: choices[field]?.map(id => ({ id, label: () => t(`settings.${id}`) })) }),
-        label: () => t(`settings.${field}`),
-        hint: field === 'model' ? () => t('settings.modelHint') : undefined,
-        onChange: value => update(field, value),
-      })),
-    }))
-  })
-}

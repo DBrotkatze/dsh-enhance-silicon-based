@@ -2,12 +2,13 @@ import React from 'react'
 import {
   Button, IconAgentsOutlineRegular, Modal, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { isSaving, useDirectoryState } from '../../../shared/model-picker/selection.js'
 import css from './team-button.css'
 
 const h = React.createElement
 
 function errorText(error) {
-  return error instanceof Error ? error.message : String(error)
+  return error?.message ?? String(error)
 }
 
 /**
@@ -18,7 +19,7 @@ function errorText(error) {
  * read live from the official `agent-team` locale namespace via `tTeam`.
  */
 export function TeamModeButton({
-  sessionId, useSession, useSessions, useProjection, locked, selectTeamMode, tTeam,
+  sessionId, useSession, useSessions, useProjection, directory, selectTeamMode, tTeam,
 }) {
   const [saving, setSaving] = React.useState(false)
   const [confirmOpen, setConfirmOpen] = React.useState(false)
@@ -32,38 +33,38 @@ export function TeamModeButton({
   }, [])
 
   const addressedChild = useSession(snapshot => snapshot.subagent !== null)
+  const removed = useSession(snapshot => snapshot.removed)
+  const selection = useDirectoryState(directory)
   const listedChild = useSessions(state => state.byId[sessionId]?.origin === 'subagent')
   const mode = useProjection('agentTeam')
   const modelSelection = useProjection('modelSelection')
   if (addressedChild || listedChild || mode === undefined) return null
 
-  const disabled = Boolean(locked || saving || modelSelection === undefined)
+  // Unlike the model seat, the right-hand slot gets no `locked` prop from the composer.
+  const disabled = Boolean(removed || isSaving(selection) || saving || modelSelection === undefined)
   const label = tTeam('command.title')
-  const reportFailure = message => {
+  const reportFailure = text => {
     if (!alive.current) return
     failureSeq.current += 1
-    setFailure({ key: failureSeq.current, text: tTeam('mode.failed', { message }) })
+    setFailure({ key: failureSeq.current, text })
   }
 
   const applyMode = async (enabled, inModal = false) => {
+    if (disabled || isSaving(directory.getSnapshot())) return false
     setSaving(true)
     try {
-      const message = await selectTeamMode(enabled)
+      const warning = await selectTeamMode(enabled)
       if (!alive.current) return false
-      if (message === null || message === undefined) {
-        if (inModal) {
-          setConfirmOpen(false)
-          setConfirmError(null)
-        }
-        return true
+      if (inModal) {
+        setConfirmOpen(false)
+        setConfirmError(null)
       }
-      if (inModal) setConfirmError(tTeam('mode.failed', { message: String(message) }))
-      else reportFailure(String(message))
-      return false
+      if (warning) reportFailure(warning)
+      return true
     } catch (error) {
-      const text = errorText(error)
+      const text = tTeam('mode.failed', { message: errorText(error) })
       if (!alive.current) return false
-      if (inModal) setConfirmError(tTeam('mode.failed', { message: text }))
+      if (inModal) setConfirmError(text)
       else reportFailure(text)
       return false
     } finally {
@@ -114,7 +115,7 @@ export function TeamModeButton({
           variant: 'outline', disabled: saving, 'data-modal-autofocus': true, onClick: closeConfirm,
         }, tTeam('disable.cancel')),
         h(Button, {
-          variant: 'primary', disabled: saving, onClick: () => { void applyMode(false, true) },
+          variant: 'primary', disabled, onClick: () => { void applyMode(false, true) },
         }, tTeam('disable.confirm'))),
     },
     h('div', { className: 'sbt-copy' },
