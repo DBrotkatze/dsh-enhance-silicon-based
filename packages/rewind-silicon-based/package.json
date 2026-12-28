@@ -34,7 +34,7 @@
     "rewind"
   ],
   "engines": {
-    "dsh": "^0.4.0-alpha.1"
+    "dsh": "^0.4.0-rc.1"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "3.20.1"
