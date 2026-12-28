@@ -42,7 +42,7 @@ var client = (() => {
   __export(main_exports, {
     default: () => main_default
   });
-  var import_react3 = __toESM(__require("react"), 1);
+  var import_react2 = __toESM(__require("react"), 1);
 
   // src/delete-session.js
   var DELETE_ROUTE = "api/delete-session-silicon-based";
@@ -54,7 +54,8 @@ var client = (() => {
     ["unsafe-path", "errorPath"],
     ["not-found", "errorMissing"],
     ["no-storage", "errorStorage"],
-    ["delete-in-progress", "errorDeleting"]
+    ["delete-in-progress", "errorDeleting"],
+    ["child-session", "errorChild"]
   ]);
   function createDeletionFlow(ctx, t) {
     const removed = /* @__PURE__ */ new Set();
@@ -86,12 +87,13 @@ var client = (() => {
       }
       return true;
     };
-    const refreshList = async (sessionId, unsynced) => {
+    const refreshList = async () => {
       try {
         await ctx.sessions.refresh();
-        if (!ctx.sessions.list.getSnapshot().byId[sessionId]) removed.delete(sessionId);
+        const { byId } = ctx.sessions.list.getSnapshot();
+        for (const id of removed) if (!byId[id]) removed.delete(id);
       } catch {
-        if (!unsynced) ctx.contextMenus.notify(t("refreshFailed"));
+        ctx.contextMenus.notify(t("refreshFailed"));
       }
     };
     const unconfirmed = () => ({ result: { title: "unconfirmed", text: t("errorUnknown") } });
@@ -123,8 +125,8 @@ var client = (() => {
         const exchange = (async () => {
           const response = await fetch(DELETE_ROUTE, {
             method: "POST",
-            headers: { "content-type": "application/json", "x-dsh-delete-session": "1" },
-            body: JSON.stringify({ sessionId }),
+            headers: { "content-type": "application/json", "x-dsh-delete-session": "2" },
+            body: JSON.stringify({ sessionId, includeDescendants: true }),
             signal: controller.signal
           });
           return { response, body: await response.json() };
@@ -132,55 +134,63 @@ var client = (() => {
         const settled = await Promise.race([exchange, timeout]);
         payload = settled.body;
         if (payload?.ok !== settled.response.ok) return unconfirmed();
-        if (!settled.response.ok) return { error: REFUSALS.get(payload.code) ?? "failed" };
+        if (!settled.response.ok) {
+          const error = REFUSALS.get(payload.code);
+          return error ? { error } : unconfirmed();
+        }
+        if (!Array.isArray(payload.removed) || !payload.removed.includes(sessionId)) return unconfirmed();
       } catch {
         return unconfirmed();
       } finally {
         clearTimeout(timer);
         controller.abort();
       }
-      removed.add(sessionId);
-      const unsynced = payload.open === true && payload.archived === false;
-      void refreshList(sessionId, unsynced);
-      const notices = [];
-      if (payload.cleanupPending === true) notices.push(t("cleanupPending"));
-      if (unsynced) notices.push(t("unsynced"));
-      return notices.length ? { result: { title: "deleted", text: notices.join(" ") } } : null;
+      for (const id of payload.removed) removed.add(id);
+      void refreshList();
+      return null;
     };
     return { removeSession, isRemoved: (sessionId) => removed.has(sessionId) };
   }
 
   // src/dialog.js
-  var import_react2 = __toESM(__require("react"), 1);
-
-  // src/icons.js
   var import_react = __toESM(__require("react"), 1);
+  var import_client = __require("@deepseek-ai/dsh-client-ui-primitives/client");
   var h = import_react.default.createElement;
-  function TrashIcon() {
-    return h(
-      "svg",
-      { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true },
-      h("path", {
-        d: "M2.75 4.25h10.5M6.25 4.25V3a.75.75 0 0 1 .75-.75h2a.75.75 0 0 1 .75.75v1.25M4 4.25l.55 8.4a.9.9 0 0 0 .9.85h5.1a.9.9 0 0 0 .9-.85l.55-8.4M6.6 6.8v4.4M9.4 6.8v4.4",
-        stroke: "currentColor",
-        strokeWidth: 1.2,
-        strokeLinecap: "round",
-        strokeLinejoin: "round"
-      })
-    );
+  function DeleteSessionDialog({ request, pending, t }) {
+    const { busy, error, result } = request;
+    const dismiss = () => pending.dismiss(request);
+    return h(import_client.Modal, {
+      open: true,
+      title: t(result?.title ?? "title"),
+      tone: "warning",
+      closeLabel: t("close"),
+      onClose: dismiss,
+      footer: h(
+        import_react.default.Fragment,
+        null,
+        h(
+          import_client.Button,
+          { variant: "outline", "data-modal-autofocus": true, disabled: busy, onClick: dismiss },
+          t(result ? "close" : "cancel")
+        ),
+        result ? null : h(import_client.Button, {
+          variant: "primary",
+          disabled: busy,
+          onClick: () => pending.confirm(request),
+          style: { background: "var(--dsw-alias-state-error-primary)" }
+        }, busy ? t("working") : t("confirm"))
+      )
+    }, h(
+      "div",
+      { "aria-busy": busy, style: { overflowWrap: "anywhere", maxHeight: "45dvh", overflowY: "auto" } },
+      h("strong", null, request.displayTitle || request.sessionId),
+      h("p", { role: result ? "status" : void 0 }, result?.text ?? t("body")),
+      error && h("div", { role: "alert" }, t(error))
+    ));
   }
-  function CloseIcon() {
-    return h(
-      "svg",
-      { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true },
-      h("path", {
-        d: "M4 4l8 8M12 4l-8 8",
-        stroke: "currentColor",
-        strokeWidth: 1.4,
-        strokeLinecap: "round"
-      })
-    );
-  }
+
+  // src/main.js
+  var import_client2 = __require("@deepseek-ai/dsh-client-ui-primitives/client");
 
   // src/locale.js
   var NS = "delete-session-silicon-based";
@@ -188,7 +198,7 @@ var client = (() => {
     en: {
       action: "Delete session",
       title: "Delete this session?",
-      body: "This session’s local messages will be permanently deleted. No backup will be kept. This cannot be undone.",
+      body: "DSH will stop work in this session’s subagents and side chats and permanently delete all their local records along with this session. Ordinary forks will be kept. This cannot be undone.",
       cancel: "Cancel",
       confirm: "Delete permanently",
       working: "Deleting…",
@@ -203,16 +213,14 @@ var client = (() => {
       errorSwitch: "Could not switch sessions. Open another session first.",
       unconfirmed: "Deletion not confirmed",
       errorUnknown: "Refresh the session list to check whether the messages were deleted.",
-      deleted: "Messages deleted",
-      unsynced: "The session list hasn’t updated yet.",
+      errorChild: "Delete this subagent from its parent session.",
       refreshFailed: "Messages deleted. The session list could not be refreshed.",
-      cleanupPending: "Some files could not be removed.",
       close: "Close"
     },
     zh: {
       action: "删除会话",
       title: "删除这个会话？",
-      body: "会话消息将从本地永久删除，不留备份，无法恢复。",
+      body: "DSH 将停止下属子智能体和侧聊的任务，并永久删除本会话及这些子会话的本地记录。普通分支会保留。删除后无法恢复。",
       cancel: "取消",
       confirm: "永久删除",
       working: "正在删除…",
@@ -227,194 +235,11 @@ var client = (() => {
       errorSwitch: "切换失败，请先打开另一个会话再删除。",
       unconfirmed: "无法确认删除结果",
       errorUnknown: "请刷新会话列表，核对消息是否已删除。",
-      deleted: "消息已删除",
-      unsynced: "会话列表暂未同步。",
+      errorChild: "子智能体会话只能随父会话一起删除。",
       refreshFailed: "消息已删除，会话列表刷新失败。",
-      cleanupPending: "部分文件未能清理。",
       close: "关闭"
     }
   };
-
-  // src/styles.js
-  var styles = {
-    root: {
-      position: "fixed",
-      inset: 0,
-      pointerEvents: "auto",
-      zIndex: 1e3,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "max(24px, var(--dsh-frame-overlay-top, 24px)) 24px"
-    },
-    mask: {
-      position: "absolute",
-      inset: "var(--dsh-frame-chrome-top, 0px) 0 0",
-      backdropFilter: "var(--dsw-mask-blur)",
-      background: "var(--dsw-alias-bg-mask-1)"
-    },
-    dialog: {
-      boxSizing: "border-box",
-      position: "relative",
-      zIndex: 1,
-      display: "flex",
-      flexDirection: "column",
-      gap: "20px",
-      width: "min(380px, 100%)",
-      maxHeight: "100%",
-      padding: "0 0 24px",
-      overflowY: "auto",
-      border: 0,
-      borderRadius: "var(--dsw-radius-panel)",
-      background: "var(--dsw-alias-bg-layer-2)",
-      boxShadow: "var(--dsw-elevation-prominent)",
-      color: "var(--dsw-alias-label-primary)"
-    },
-    content: { display: "flex", flexDirection: "column", width: "100%" },
-    header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "22px 24px 12px" },
-    title: { margin: 0, fontSize: "16px", lineHeight: "24px", fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
-    close: {
-      flex: "none",
-      display: "inline-flex",
-      alignItems: "center",
-      justifyContent: "center",
-      width: "28px",
-      height: "28px",
-      padding: 0,
-      border: "none",
-      borderRadius: "var(--dsw-radius-sm)",
-      background: "transparent",
-      color: "var(--dsw-alias-label-secondary)",
-      cursor: "pointer"
-    },
-    description: { margin: 0, fontSize: "14px", lineHeight: "22px", color: "var(--dsw-alias-label-primary)" },
-    body: { display: "flex", flexDirection: "column", gap: "8px", minWidth: 0, padding: "0 24px" },
-    subject: { margin: 0, fontSize: "13px", lineHeight: "20px", color: "var(--dsw-alias-label-secondary)", overflowWrap: "anywhere", maxHeight: "60px", overflowY: "auto" },
-    error: { margin: 0, fontSize: "12px", lineHeight: "18px", color: "var(--dsw-alias-state-error-primary)" },
-    footer: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: "8px", padding: "0 24px" },
-    // Host Button, md size, outline variant.
-    button: {
-      boxSizing: "border-box",
-      display: "inline-flex",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: "4px",
-      height: "36px",
-      padding: "0 14px",
-      border: "0.5px solid transparent",
-      borderRadius: "var(--dsw-radius-md)",
-      background: "transparent",
-      boxShadow: "inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsh-button-outline-color, var(--dsw-alias-border-l3))",
-      color: "var(--dsw-alias-label-primary)",
-      fontSize: "14px",
-      lineHeight: "22px",
-      cursor: "pointer"
-    },
-    danger: {
-      boxShadow: "none",
-      background: "var(--dsw-alias-state-error-primary)",
-      color: "var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-layer-2))"
-    },
-    // Hover/disabled states the inline style cannot express as a pseudo-class.
-    dangerHover: { filter: "brightness(0.92)" },
-    buttonDisabled: { opacity: "0.4", cursor: "not-allowed" }
-  };
-
-  // src/dialog.js
-  var h2 = import_react2.default.createElement;
-  function DeleteSessionDialog({ request, pending, t }) {
-    const { busy, error, result } = request;
-    const dialog = import_react2.default.useRef(null);
-    const cancel = import_react2.default.useRef(null);
-    const [hovering, setHovering] = import_react2.default.useState(false);
-    const dismiss = () => pending.dismiss(request);
-    const title = t(result?.title ?? "title");
-    import_react2.default.useLayoutEffect(() => {
-      const element = dialog.current;
-      const previous = element.ownerDocument.activeElement;
-      return () => {
-        if (previous?.isConnected && element.contains(element.ownerDocument.activeElement)) {
-          previous.focus({ preventScroll: true });
-        }
-      };
-    }, []);
-    import_react2.default.useLayoutEffect(() => {
-      const target = busy ? dialog.current : cancel.current;
-      target.focus({ preventScroll: true });
-    }, [busy, error, result]);
-    const onKeyDown = (event) => {
-      if (event.defaultPrevented || event.nativeEvent?.isComposing || event.metaKey || event.altKey || event.ctrlKey) return;
-      if (event.key === "Escape" && !event.shiftKey) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) dismiss();
-      } else if (event.key === "Tab") {
-        const controls = event.currentTarget.querySelectorAll("button:not(:disabled)");
-        const first = controls[0] ?? dialog.current;
-        const last = controls[controls.length - 1] ?? dialog.current;
-        if (event.target === dialog.current || event.target === (event.shiftKey ? first : last)) {
-          event.preventDefault();
-          const next = event.shiftKey ? last : first;
-          next.focus();
-        }
-      }
-    };
-    return h2(
-      "div",
-      { style: styles.root, role: "presentation" },
-      h2("div", { style: styles.mask, "aria-hidden": true, onMouseDown: (event) => event.preventDefault(), onClick: dismiss }),
-      h2(
-        "div",
-        {
-          ref: dialog,
-          style: styles.dialog,
-          role: "dialog",
-          "aria-modal": true,
-          "aria-label": title,
-          "aria-describedby": `${NS}-description`,
-          "aria-busy": !!busy,
-          tabIndex: -1,
-          onKeyDown
-        },
-        h2(
-          "div",
-          { style: styles.content },
-          h2(
-            "div",
-            { style: styles.header },
-            h2("h2", { style: styles.title }, title),
-            h2("button", { type: "button", style: styles.close, "aria-label": t("close"), disabled: busy, onClick: dismiss }, h2(CloseIcon))
-          ),
-          h2(
-            "div",
-            { style: styles.body, id: `${NS}-description` },
-            h2("p", { style: styles.subject, dir: "auto" }, request.displayTitle || request.sessionId),
-            h2("p", { style: styles.description, role: result ? "status" : void 0 }, result?.text ?? t("body")),
-            error ? h2("p", { style: styles.error, role: "alert" }, t(error)) : null
-          )
-        ),
-        h2(
-          "div",
-          { style: styles.footer },
-          h2("button", {
-            ref: cancel,
-            type: "button",
-            style: busy ? { ...styles.button, ...styles.buttonDisabled } : styles.button,
-            disabled: busy,
-            onClick: dismiss
-          }, t(result ? "close" : "cancel")),
-          result ? null : h2("button", {
-            type: "button",
-            style: { ...styles.button, ...styles.danger, ...busy ? styles.buttonDisabled : hovering && styles.dangerHover },
-            disabled: busy,
-            onClick: () => pending.confirm(request),
-            onMouseEnter: () => setHovering(true),
-            onMouseLeave: () => setHovering(false)
-          }, busy ? t("working") : t("confirm"))
-        )
-      )
-    );
-  }
 
   // src/pending.js
   function createPendingStore(removeSession) {
@@ -450,7 +275,7 @@ var client = (() => {
   }
 
   // src/main.js
-  var h3 = import_react3.default.createElement;
+  var h2 = import_react2.default.createElement;
   var main_default = {
     inject: ["slots", "locale", "contextMenus", "sessions"],
     apply(ctx) {
@@ -463,14 +288,14 @@ var client = (() => {
       const pending = createPendingStore(removeSession);
       ctx.slots.inject(
         "contextMenu.icon",
-        () => ctx.slots.register({ name: "contextMenu.icon", key: `${NS}.trash` }, TrashIcon)
+        () => ctx.slots.register({ name: "contextMenu.icon", key: `${NS}.trash` }, () => h2(import_client2.IconTrashOutlineRegular, { size: 16 }))
       );
       ctx.slots.inject(
         "shell.overlay",
         () => ctx.slots.register({ name: "shell.overlay", id: `${NS}-delete-dialog`, order: 90 }, function DeleteOverlay() {
-          const request = import_react3.default.useSyncExternalStore(pending.subscribe, pending.get);
+          const request = import_react2.default.useSyncExternalStore(pending.subscribe, pending.get);
           if (request === null) return null;
-          return h3(DeleteSessionDialog, { request, pending, t });
+          return h2(DeleteSessionDialog, { request, pending, t });
         })
       );
       ctx.effect(() => ctx.contextMenus.register({

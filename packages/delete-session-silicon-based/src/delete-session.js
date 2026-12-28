@@ -13,10 +13,11 @@ const REFUSALS = new Map([
   ['not-found', 'errorMissing'],
   ['no-storage', 'errorStorage'],
   ['delete-in-progress', 'errorDeleting'],
+  ['child-session', 'errorChild'],
 ])
 
 export function createDeletionFlow(ctx, t) {
-  // A live session can stay listed in memory even after its log is gone.
+  // A stale menu can outlive the Host response until the list refreshes.
   const removed = new Set()
   const shownHere = (row) => (row?.retainedBy?.mainView ?? 0) > 0
 
@@ -52,12 +53,13 @@ export function createDeletionFlow(ctx, t) {
   }
 
   // A slow list refresh must not hold the user in a disabled confirmation dialog.
-  const refreshList = async (sessionId, unsynced) => {
+  const refreshList = async () => {
     try {
       await ctx.sessions.refresh()
-      if (!ctx.sessions.list.getSnapshot().byId[sessionId]) removed.delete(sessionId)
+      const { byId } = ctx.sessions.list.getSnapshot()
+      for (const id of removed) if (!byId[id]) removed.delete(id)
     } catch {
-      if (!unsynced) ctx.contextMenus.notify(t('refreshFailed'))
+      ctx.contextMenus.notify(t('refreshFailed'))
     }
   }
 
@@ -91,8 +93,8 @@ export function createDeletionFlow(ctx, t) {
       const exchange = (async () => {
         const response = await fetch(DELETE_ROUTE, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-dsh-delete-session': '1' },
-          body: JSON.stringify({ sessionId }),
+          headers: { 'content-type': 'application/json', 'x-dsh-delete-session': '2' },
+          body: JSON.stringify({ sessionId, includeDescendants: true }),
           signal: controller.signal,
         })
         return { response, body: await response.json() }
@@ -100,7 +102,11 @@ export function createDeletionFlow(ctx, t) {
       const settled = await Promise.race([exchange, timeout])
       payload = settled.body
       if (payload?.ok !== settled.response.ok) return unconfirmed()
-      if (!settled.response.ok) return { error: REFUSALS.get(payload.code) ?? 'failed' }
+      if (!settled.response.ok) {
+        const error = REFUSALS.get(payload.code)
+        return error ? { error } : unconfirmed()
+      }
+      if (!Array.isArray(payload.removed) || !payload.removed.includes(sessionId)) return unconfirmed()
     } catch {
       return unconfirmed()
     } finally {
@@ -108,14 +114,9 @@ export function createDeletionFlow(ctx, t) {
       controller.abort()
     }
 
-    // The delete is final. Refresh and cleanup problems must never offer a retry.
-    removed.add(sessionId)
-    const unsynced = payload.open === true && payload.archived === false
-    void refreshList(sessionId, unsynced)
-    const notices = []
-    if (payload.cleanupPending === true) notices.push(t('cleanupPending'))
-    if (unsynced) notices.push(t('unsynced'))
-    return notices.length ? { result: { title: 'deleted', text: notices.join(' ') } } : null
+    for (const id of payload.removed) removed.add(id)
+    void refreshList()
+    return null
   }
 
   return { removeSession, isRemoved: sessionId => removed.has(sessionId) }

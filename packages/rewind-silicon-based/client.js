@@ -754,7 +754,8 @@ ${draft.text}`;
           "div",
           { className: "rs-text" },
           h2("span", { className: "rs-label" }, t(field)),
-          field === "trackFiles" && h2("p", { className: "rs-hint" }, t("tracking"))
+          field === "trackFiles" && h2("p", { className: "rs-hint" }, t("tracking")),
+          failures.has(field) && h2("span", { className: "rs-error", role: "alert" }, t("failed"))
         ),
         h2(import_client.Switch, {
           checked: value?.[field] === true,

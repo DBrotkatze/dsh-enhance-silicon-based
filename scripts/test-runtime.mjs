@@ -65,6 +65,10 @@ const files = extraArgs.length > 0
       'scripts/notifications.test.mjs',
       'scripts/subagents.test.mjs',
       'scripts/delete-session.test.mjs',
+      'scripts/model-picker.test.mjs',
+      'scripts/composer-predict.test.mjs',
+      'scripts/prompt-optimizer.test.mjs',
+      'scripts/wake-lock.test.mjs',
     ]
 
 console.log(`Using Electron: ${electron}`)

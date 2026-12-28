@@ -104,6 +104,10 @@ export function createFileHistory(ctx, { root, settings }) {
       points.set(session, event.seq)
     }
   })
+  ctx.on('workspace/session-deleted', ({ sessionIds }) => queue(() => {
+    store().forget(sessionIds)
+    for (const id of sessionIds) broken.delete(id)
+  }))
   for (const action of ['write', 'edit', 'delete']) {
     ctx.on(`fs/${action}-intent`, async (target, exec, next) => {
       const guard = await next()

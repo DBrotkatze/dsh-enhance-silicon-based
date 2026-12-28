@@ -1,5 +1,5 @@
-import { lstatSync, readdirSync, realpathSync, rmdirSync, unlinkSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { lstatSync, readdirSync, realpathSync } from 'node:fs'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { requireState } from './boundary.js'
 
@@ -14,7 +14,7 @@ function encoded(value) {
 export function checkLog(persistence, snapshot, header) {
   const root = persistence.config?.root
   const { id, cwd } = header
-  requireState(id && cwd && root && isAbsolute(root) && snapshot?.location?.kind === 'jsonl' &&
+  requireState(persistence.capabilities?.().delete && id && cwd && root && isAbsolute(root) && snapshot?.location?.kind === 'jsonl' &&
     snapshot.header.id === id && snapshot.header.cwd === cwd && snapshot.header.createdAt === header.createdAt &&
     snapshot.formatStatus === 'current', 'unsupported')
   const path = snapshot.location.path
@@ -31,46 +31,41 @@ export function checkLog(persistence, snapshot, header) {
   }
   const st = lstatSync(path, { bigint: true })
   requireState([st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join(':') === snapshot.revision)
-  return { path, files }
 }
 
-// Exclusively reopen the retired log, verifying its complete contents and
-// generation under the backend's own kernel lock. Removing the active log is
-// the commit point. Old format generations must not reappear after restart.
+// Reserve only this log. Workspace deletion would also erase its descendants.
 export async function eraseClosed(ctx, header, events, check) {
   const { id } = header
   const store = ctx.get('sessionPersistence')
   const before = await store.stat(id)
   checkLog(store, before, header)
-  const writer = await store.open(id, 'write')
+  const reservation = await store.reserveDeletion(id)
   let removed = false
   let warning = false
   try {
-    const read = await writer.read()
-    requireState(isDeepStrictEqual(read.events, events))
+    const reader = await store.open(id, 'read')
+    try {
+      requireState(isDeepStrictEqual((await reader.read()).events, events))
+    } finally { await reader.close() }
     const latest = await store.stat(id)
-    requireState(before.revision === latest?.revision && ctx.get('sessionPersistence').config.root === store.config.root)
-    const { path, files } = checkLog(store, latest, header)
+    requireState(before.revision === latest?.revision && ctx.get('sessionPersistence')?.identity === store.identity)
+    checkLog(store, latest, header)
     requireState(!ctx.get('agents').get(id) && !ctx.get('sessions').get(id), 'busy')
     check()
-    for (const file of files) {
-      if (file !== 'session.lock' && file !== basename(path)) unlinkSync(join(dirname(path), file))
+    try {
+      await reservation.delete()
+    } catch (error) {
+      // The backend can fail releasing its lock after the atomic rename.
+      // A committed replacement must never be discarded as a rollback.
+      if (await store.stat(id)) throw error
+      warning = true
     }
-    unlinkSync(path)
     removed = true
   } finally {
-    try { await writer.close() } catch (error) {
+    try { await reservation.release() } catch (error) {
       if (!removed) throw error
       warning = true
     }
   }
-  // Never unlink a lock while held. Only tidy an otherwise empty directory.
-  try {
-    const dir = dirname(before.location.path)
-    const files = readdirSync(dir)
-    if (realpathSync(dir) !== dir || files.some(file => file !== 'session.lock')) return true
-    if (files.length) unlinkSync(join(dir, 'session.lock'))
-    rmdirSync(dir)
-  } catch { warning = true }
   return warning
 }

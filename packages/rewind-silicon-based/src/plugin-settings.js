@@ -64,7 +64,8 @@ export function PluginSettings({ form, t }) {
     switches.map(field => h('div', { className: 'rs-row', 'data-control': 'switch', key: field },
       h('div', { className: 'rs-text' },
         h('span', { className: 'rs-label' }, t(field)),
-        field === 'trackFiles' && h('p', { className: 'rs-hint' }, t('tracking'))),
+        field === 'trackFiles' && h('p', { className: 'rs-hint' }, t('tracking')),
+        failures.has(field) && h('span', { className: 'rs-error', role: 'alert' }, t('failed'))),
       h(Switch, {
         checked: value?.[field] === true,
         onChange: next => { void setField(field, next) },

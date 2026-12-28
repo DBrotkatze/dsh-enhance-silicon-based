@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "[Silicon-based] Delete session",
-    "description": "Permanently deletes local session logs. This cannot be undone."
+    "description": "Permanently deletes the local session, its subagents and side chats. This cannot be undone."
   }
 }

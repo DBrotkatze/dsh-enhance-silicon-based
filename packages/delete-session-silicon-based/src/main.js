@@ -11,7 +11,7 @@
 import React from 'react'
 import { createDeletionFlow } from './delete-session.js'
 import { DeleteSessionDialog } from './dialog.js'
-import { TrashIcon } from './icons.js'
+import { IconTrashOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { DICTIONARIES, NS } from './locale.js'
 import { createPendingStore } from './pending.js'
 
@@ -29,7 +29,7 @@ export default {
     const pending = createPendingStore(removeSession)
 
     ctx.slots.inject('contextMenu.icon', () =>
-      ctx.slots.register({ name: 'contextMenu.icon', key: `${NS}.trash` }, TrashIcon),
+      ctx.slots.register({ name: 'contextMenu.icon', key: `${NS}.trash` }, () => h(IconTrashOutlineRegular, { size: 16 })),
     )
 
     ctx.slots.inject('shell.overlay', () =>

@@ -30,13 +30,15 @@ export async function checkActivity(ctx, agent, seq, allowJobs = false) {
 
 export async function stopJobs(ctx, sessionId, signal) {
   signal?.throwIfAborted()
-  await ctx.parallel('workspace/session-stop', { sessionId })
-  signal?.throwIfAborted()
   const jobs = ctx.get('jobs')
   if (jobs) {
     const running = jobs.list(sessionId).filter(job =>
       job.owner === sessionId && (job.status === 'running' || job.status === 'stopping'))
-    const results = await Promise.allSettled(running.map(job => jobs.wait(job.id, 30_000, sessionId, signal)))
+    // workspace/session-stop also releases agents. Keep the source alive until the swap.
+    const results = await Promise.allSettled(running.map(async job => {
+      jobs.kill(job.id, sessionId, 'session stopped')
+      return jobs.wait(job.id, 30_000, sessionId, signal)
+    }))
     // Caller cancellation must propagate as abort (and release the working lock),
     // never get swallowed into a later 'busy' verdict.
     signal?.throwIfAborted()
@@ -225,7 +227,8 @@ async function discardCandidate(ctx, id, seed) {
   const snapshot = await store.stat(id)
   if (!snapshot) return
   const data = agent?.session ?? await ctx.get('sessionData').open(id, { mode: 'read' })
-  const events = await data.readEvents()
+  let events
+  try { events = await data.readEvents() } finally { if (!agent) await data.close?.() }
   // A user who selected the provisional conversation in another window owns
   // any work they added. In that case fail closed, never erase that activity.
   requireState(isDeepStrictEqual(events.slice(0, seed.length), seed) &&

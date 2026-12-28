@@ -113,6 +113,19 @@ export function openStore(root, settings) {
         limits()
       })
     },
+    forget(sessionIds) {
+      transaction(() => {
+        const edits = db.prepare('DELETE FROM edits WHERE session=?')
+        const gaps = db.prepare('DELETE FROM gaps WHERE session=?')
+        for (const id of sessionIds) {
+          // A recovery journal must keep its rollback data even across restarts.
+          if (pending(id)) continue
+          edits.run(id)
+          gaps.run(id)
+        }
+        collect()
+      })
+    },
     rewind(source, target, cutoff) {
       transaction(() => {
         const journal = pending(source)

@@ -3,7 +3,7 @@
  * 运行:node --test scripts/rewind.test.mjs;运行时用例另需
  * ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test scripts/rewind.test.mjs
   *
- * 用例索引（60，供快速定位；末段 43-60 为 #8/#11/#12 审计回归用例）：
+ * 部分用例索引（供快速定位）：
  *   1. 仅注册两种消息操作和弹窗，不注册历史选择器、命令或快捷键
  *   2. 弹窗仅保留两种回溯，按操作显示风险和文件差异
  *   3. 拒绝角色不匹配、缺少权限字段或令牌的预览
@@ -61,6 +61,7 @@ import * as plugin from '../packages/rewind-silicon-based/index.js'
 import { locate, retainedSeed } from '../packages/rewind-silicon-based/host/boundary.js'
 import { createFileHistory } from '../packages/rewind-silicon-based/host/files.js'
 import { findDisposer } from '../packages/rewind-silicon-based/host/lifecycle.js'
+import { eraseClosed } from '../packages/rewind-silicon-based/host/logs.js'
 import { createRewind, route } from '../packages/rewind-silicon-based/host/rewind.js'
 import { isTemporaryTarget, recover, stopJobs } from '../packages/rewind-silicon-based/host/session.js'
 import { Config, readSettings, registerHostSettings } from '../packages/rewind-silicon-based/host/settings.js'
@@ -542,6 +543,31 @@ test('multi-target patch, subagent, partial failure, migration and net diff', as
   assert.equal((await f.preview(-1, 'replaced')).files.length, 0)
 })
 
+test('workspace deletion drops only deleted checkpoints and keeps pending rollback data', async t => {
+  const f = fixture(t)
+  await f.start()
+  await f.mutate('a', 'shared')
+  const other = { ...f.session, id: 'other' }
+  f.sessions.set(other.id, other)
+  await f.mutate('b', 'shared', f.tool(other))
+  await f.mutate('c', 'private', f.tool(other))
+  const survivor = { ...f.session, id: 'survivor' }
+  f.sessions.set(survivor.id, survivor)
+  await f.mutate('d', 'shared', f.tool(survivor))
+  const tx = await f.restore(await f.preview())
+  f.bus.emit('workspace/session-deleted', { sessionIds: ['main', 'other'] })
+  assert.deepEqual((await f.preview(-1, 'other')).files, [])
+  assert.deepEqual((await f.preview(-1, 'survivor')).files.map(file => file.path), ['d'])
+  assert.equal(f.text('b'), 'shared')
+  assert.equal(f.text('c'), 'private')
+  await tx.rollback()
+  assert.equal(f.text('a'), 'shared')
+  assert.equal((await f.preview()).files.length, 1)
+  const db = new DatabaseSync(join(f.root, 'files.sqlite'), { readOnly: true })
+  try { assert.equal(db.prepare('SELECT count(*) AS n FROM blobs').get().n, 1) }
+  finally { db.close() }
+})
+
 test('restore add/delete, raw bytes and permissions, rollback and repeat file-only', async t => {
   const f = fixture(t)
   await f.start()
@@ -964,7 +990,8 @@ for (const [messageId, compression] of [['input-2', 'zstd'], ['reply-1', 'none']
     const { ctx, workspace, resume } = runtime
     const { run, agent } = await setup(runtime)
     const path = (await ctx.sessionPersistence.stat(agent.id)).location.path
-    const search = () => ctx.sessionQuery.searchSessions({ query: 'input-2' })
+    await runtime.mount('session-search-sqlite', { indexPath: ':memory:', warmup: false })
+    const search = () => ctx.sessionSearch.search({ query: 'input-2' })
     assert.equal((await search()).items.length, 1)
     const input = { sessionId: agent.id, messageId }
     const { preview } = await run({ action: 'preview', ...input })
@@ -990,6 +1017,82 @@ for (const [messageId, compression] of [['input-2', 'zstd'], ['reply-1', 'none']
     assert.deepEqual(next.session.deriveMessages().map(m => m.id), messageId === 'input-1' ? [] : ['input-1', 'reply-1'])
   }, { compression }))
 }
+
+test('预览后换供应商使旧确认失效，重新回溯和冷启动均保留新模型与思考强度', { skip }, () => withRuntime(async runtime => {
+  const { ctx, workspace, resume } = runtime
+  const { run, agent } = await setup(runtime)
+  const input = { sessionId: agent.id, messageId: 'input-2' }
+  const preview = async () => (await run({ ...input, action: 'preview' })).preview.token
+  const apply = token => run({ ...input, action: 'apply', mode: 'conversation', token })
+  agent.model.select({ provider: 'first', model: 'shared', reasoningEffort: 'low' })
+  const stale = await preview()
+  const selected = { provider: 'second', model: 'shared', reasoningEffort: 'high' }
+  agent.model.select(selected)
+  await assert.rejects(apply(stale), { code: 'stale' })
+  assert.deepEqual(workspace.sessionIds, [agent.id])
+  assert.deepEqual(agent.model.current(), selected)
+  const { sessionId } = await apply(await preview())
+  const next = ctx.agents.get(sessionId)
+  assert.deepEqual(next.model.current(), selected)
+  await findDisposer(ctx, next)()
+  const reopened = await resume(sessionId)
+  assert.deepEqual(reopened.agent.model.current(), selected)
+  assert.deepEqual(reopened.agent.session.deriveMessages().map(m => m.id), ['input-1', 'reply-1'])
+}))
+
+test('rewind validates the retired log before deletion and releases a refused reservation', { skip }, () => withRuntime(async runtime => {
+  const { ctx } = runtime
+  const { agent } = await setup(runtime)
+  const events = await agent.session.readEvents()
+  const header = agent.session.header
+  await findDisposer(ctx, agent)()
+  await assert.rejects(eraseClosed(ctx, header, events.slice(1), () => assert.fail('stale log')), { code: 'stale' })
+  await assert.rejects(eraseClosed(ctx, header, events, () => { throw Error('swap cancelled') }), /swap cancelled/)
+  const writer = await ctx.sessionPersistence.open(agent.id, 'write')
+  try { assert.deepEqual((await writer.read()).events, events) }
+  finally { await writer.close() }
+}))
+
+test('native workspace deletion removes rewind history without touching the workspace file', { skip }, () => withRuntime(async runtime => {
+  const { ctx, cwd, mount } = runtime
+  await mount('fs-local', { cwd, diffBasisMaxBytes: 65536 })
+  const { files, agent } = await setup(runtime)
+  const actor = { agent, name: 'write' }
+  const path = join(cwd, 'tracked.txt')
+  const target = await ctx.fs.resolve(path)
+  const guard = await ctx.waterfall('fs/write-intent', target, actor, () => ({ kind: 'createIfAbsent' }))
+  const written = await ctx.fs.writeBytes(target, Buffer.from('tool bytes'), guard)
+  ctx.emit('fs/observed', target, { kind: 'present', version: written.version }, actor)
+  assert.equal((await files.preview(agent.id, -1)).files.length, 1)
+  await findDisposer(ctx, agent)()
+  await ctx.workspaceRegistry.deleteSession(agent.id)
+  assert.deepEqual((await files.preview(agent.id, -1)).files, [])
+  assert.equal(readFileSync(path, 'utf8'), 'tool bytes')
+}))
+
+test('failure after native deletion preserves the replacement and side conversations', { skip }, () => withRuntime(async runtime => {
+  const { ctx, cwd, workspace } = runtime
+  const { run, agent } = await setup(runtime)
+  const side = await ctx.agents.create({ sessionId: 'side', meta: { cwd, parentSession: agent.id, origin: 'side' } })
+  await side.dispose()
+  const input = { sessionId: agent.id, messageId: 'input-2' }
+  const { preview } = await run({ ...input, action: 'preview' })
+  const store = ctx.sessionPersistence
+  const reserve = store.reserveDeletion.bind(store)
+  store.reserveDeletion = async id => {
+    const reservation = await reserve(id)
+    const remove = reservation.delete.bind(reservation)
+    reservation.delete = async () => { await remove(); throw Error('failure after rename') }
+    return reservation
+  }
+  const result = await run({ ...input, action: 'apply', mode: 'conversation', token: preview.token })
+  assert.equal(result.notice, 'cleanup')
+  assert.equal(await store.stat(agent.id), undefined)
+  assert.ok(await store.stat('side'))
+  assert.ok(await store.stat(result.sessionId))
+  assert.deepEqual(workspace.sessionIds, [result.sessionId])
+  assert.deepEqual(ctx.agents.get(result.sessionId).session.deriveMessages().map(m => m.id), ['input-1', 'reply-1'])
+}))
 
 test('stale selection and cancellation during combined restore preserve the original log', { skip }, () => withRuntime(async runtime => {
   const { ctx, workspace } = runtime
@@ -1197,16 +1300,18 @@ test('restart after deletion finalizes checkpoint migration without replaying an
     })
     const consumer = await ctx.plugin(() => {})
     const { agent } = await owner.ctx.agents.create({ sessionId: 'owned', meta: { cwd } })
+    // Check support before installing a teardown that waits for this test to release it.
+    const close = findDisposer(consumer.ctx, agent)
+    assert.equal(typeof close, 'function')
     const ready = Promise.withResolvers()
     const release = Promise.withResolvers()
     agent.ctx.effect(() => async () => {
       ready.resolve()
       await release.promise
     })
-    const close = findDisposer(consumer.ctx, agent)
-    assert.equal(typeof close, 'function')
-    const finished = close()
+    let finished
     try {
+      finished = close()
       await Promise.race([ready.promise, finished])
       assert.equal(ctx.sessions.get(agent.id), agent.session)
       assert.equal(findDisposer(consumer.ctx, agent), undefined)
@@ -1343,6 +1448,19 @@ function rewindUnitFixture(t, { autoSettle = true } = {}) {
   const waitCalls = []
   services.jobs = {
     list: owner => jobList.filter(job => job.owner === owner),
+    kill(id, caller, reason) {
+      const job = jobList.find(item => item.id === id)
+      assert.equal(caller, job.owner)
+      assert.equal(reason, 'session stopped')
+      job.cancelCalls++
+      job.status = 'stopping'
+      if (autoSettle) {
+        events.push({ type: 'job/settled', seq: events.length, time: 2, data: { id: job.id } })
+        session.seq++
+        job.status = 'killed'
+        job.finish?.('killed')
+      }
+    },
     wait(id, timeoutMs, caller, signal) {
       waitCalls.push({ id, timeoutMs, caller, signal })
       const job = jobList.find(item => item.id === id)
@@ -1359,7 +1477,7 @@ function rewindUnitFixture(t, { autoSettle = true } = {}) {
       })
     },
   }
-  const counters = { parallelCalls: 0, stopJobsCalls: 0 }
+  const counters = { stopJobsCalls: 0 }
   let closeHistory
   const ctx = {
     fs,
@@ -1367,22 +1485,6 @@ function rewindUnitFixture(t, { autoSettle = true } = {}) {
     get: key => services[key],
     on: (name, fn) => hooks.set(name, fn),
     effect: fn => { closeHistory = fn() },
-    parallel: async (name, { sessionId }) => {
-      assert.equal(name, 'workspace/session-stop')
-      counters.parallelCalls++
-      for (const job of jobList) {
-        if (job.owner === sessionId && (job.status === 'running' || job.status === 'stopping')) {
-          job.cancelCalls++
-          job.status = 'stopping'
-          if (autoSettle) {
-            events.push({ type: 'job/settled', seq: events.length, time: 2, data: { id: job.id } })
-            session.seq++
-            job.status = 'killed'
-            job.finish?.('killed')
-          }
-        }
-      }
-    },
     waterfall: async (name, payload, next) => {
       const rest = await next()
       if (name !== 'workspace/session-activity') return rest
@@ -1458,7 +1560,6 @@ for (const scenario of [
     await assert.rejects(f.run({ action: 'apply', sessionId: 'main', messageId: 'input-1',
       mode: 'both', token: preview.token, skipConflicts }), { code: scenario.code })
     assert.equal(f.counters.stopJobsCalls, 0)
-    assert.equal(f.counters.parallelCalls, 0)
     assert.equal(f.jobList[0].status, 'running')
     assert.equal(f.jobList[0].cancelCalls, 0)
     assert.equal(f.events.length, eventsBefore)
@@ -1503,7 +1604,7 @@ test('#8 mode: both 预检通过后正常恢复文件并停止后台任务；预
   await assert.rejects(aborted.run({ action: 'apply', sessionId: 'main', messageId: 'input-1',
     mode: 'both', token: first.preview.token }, controller.signal), { name: 'AbortError' })
   assert.equal(aborted.counters.stopJobsCalls, 0)
-  assert.equal(aborted.counters.parallelCalls, 0)
+  assert.equal(aborted.jobList[0].cancelCalls, 0)
   assert.equal(aborted.jobList[0].status, 'running')
   assert.equal(aborted.events.some(event => event.type === 'job/settled'), false)
 })
@@ -1516,7 +1617,7 @@ test('#8 请求进入时 signal 已取消则不调用 stopJobs', async t => {
   controller.abort()
   await assert.rejects(f.run({ action: 'apply', sessionId: 'main', messageId: 'input-1', mode: 'both', token: preview.token }, controller.signal), { name: 'AbortError' })
   assert.equal(f.counters.stopJobsCalls, 0)
-  assert.equal(f.counters.parallelCalls, 0)
+  assert.equal(f.jobList[0].cancelCalls, 0)
   assert.equal(f.jobList[0].status, 'running')
 })
 
@@ -1525,29 +1626,29 @@ test('#11 stopJobs 并行发起全部 jobs.wait 并传入 signal，总等待上�
   const sessionId = 'main'
   const controller = new AbortController()
   const calls = []
-  const started = []
+  const killed = []
   const jobs = {
     list: () => [
       ...Array.from({ length: 5 }, (_, i) => ({ id: `job-${i}`, owner: sessionId, status: 'running' })),
       { id: 'other-owner', owner: 'someone-else', status: 'running' },
       { id: 'done-job', owner: sessionId, status: 'completed' },
     ],
+    kill: (id, caller, reason) => killed.push([id, caller, reason]),
     wait: (id, timeoutMs, caller, signal) => {
       calls.push({ id, timeoutMs, caller, signal })
-      started.push(id)
       return new Promise(resolve => setTimeout(() => resolve({ id, status: 'running' }), timeoutMs))
     },
   }
   let busyAfterTimeout = 0
   const ctx = {
     get: key => key === 'jobs' ? jobs : undefined,
-    parallel: async () => {},
     waterfall: async () => { busyAfterTimeout++; return [] },
   }
   let settled = false
   const pending = stopJobs(ctx, sessionId, controller.signal).then(() => { settled = true })
   await new Promise(setImmediate)
   assert.equal(calls.length, 5, '所有 running job 的 wait 必须同步并行发起')
+  assert.deepEqual(killed, calls.map(({ id }) => [id, sessionId, 'session stopped']))
   for (const call of calls) {
     assert.equal(call.timeoutMs, 30_000)
     assert.equal(call.caller, sessionId)
@@ -1570,7 +1671,7 @@ test('#11 外部 signal abort 立即打断 stopJobs（后台任务不响应 canc
   const applying = f.run({ action: 'apply', sessionId: 'main', messageId: 'input-1',
     mode: 'conversation', token: preview.token }, controller.signal)
   const guard = setTimeout(() => controller.abort(), 2_000)
-  // Give stopJobs a tick to issue session-stop and enter jobs.wait.
+  // Give stopJobs a tick to cancel the jobs and enter jobs.wait.
   await new Promise(resolve => setTimeout(resolve, 20))
   assert.equal(f.jobList.filter(job => job.status === 'running' || job.status === 'stopping').length, 2)
   const began = Date.now()
@@ -1596,11 +1697,11 @@ test('#11 后台任务 30s 超时后仍在运行则报 busy 而不是继续回�
   let waited = 0
   const jobs = {
     list: () => [{ id: 'stubborn', owner: sessionId, status: 'running' }],
+    kill: () => {},
     wait: () => { waited++; return new Promise(resolve => setTimeout(() => resolve({ status: 'running' }), 30_000)) },
   }
   const ctx = {
     get: key => key === 'jobs' ? jobs : undefined,
-    parallel: async () => {},
     waterfall: async () => [{ kind: 'job', items: [{ id: 'stubborn', label: 'still running' }] }],
   }
   const pending = assert.rejects(stopJobs(ctx, sessionId), { code: 'busy' })

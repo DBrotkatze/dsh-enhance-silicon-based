@@ -1,17 +1,18 @@
 /**
- * 共享 helper(非测试):在临时目录中启动隔离的真实 DSH 服务,不触碰在线 profile。
- * 由 scripts/rewind.test.mjs 与 scripts/subagents.test.mjs 的 Electron 运行时用例 import。
+ * 插件的 Electron 集成测试在临时目录内启动真实 DSH 服务。
  */
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { CORDIS_VERSION, DSH_VERSION } from '../shared/agent-lifecycle.js'
 
 /** Isolated real DSH services, no profile, provider, HTTP listener, or user storage. */
 export async function withRuntime(run, { compression = 'zstd' } = {}) {
   const requireDsh = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json'))
-  assert.equal(requireDsh('@deepseek-ai/dsh/package.json').version, '0.4.0-alpha.1')
+  assert.equal(requireDsh('@deepseek-ai/dsh/package.json').version, DSH_VERSION, 'DSH runtime version')
+  assert.equal(requireDsh('@deepseek-ai/cordis/package.json').version, CORDIS_VERSION, 'Cordis runtime version')
   const { Context } = requireDsh('@deepseek-ai/cordis')
   const ctx = new Context()
   const parent = await realpath(tmpdir())

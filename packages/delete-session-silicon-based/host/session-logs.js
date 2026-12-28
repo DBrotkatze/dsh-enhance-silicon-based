@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, unlinkSync } from 'node:fs'
+import { lstatSync, readdirSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { DeleteError, unsafePath } from './errors.js'
 
@@ -34,7 +34,7 @@ export function sessionLog(persistence, snapshot, sessionId) {
   return path
 }
 
-// Validate before open('write') too, since DSH opens session.lock for writing.
+// Refuse unexpected contents before asking DSH to remove a session directory.
 export function inspectFiles(log) {
   const dir = dirname(log)
   for (const path of [dirname(dirname(dir)), dirname(dir), dir]) {
@@ -47,41 +47,4 @@ export function inspectFiles(log) {
     const file = lstatSync(join(dir, name))
     if (!file.isFile() || file.nlink !== 1) throw unsafePath()
   }
-  return files
-}
-
-/**
- * Commit point of a deletion: unlink only the current generation log.
- * Older generations are left untouched until this succeeds, and the writer
- * (with its flock lease) stays open across the commit.
- */
-export function commitLogDeletion(log) {
-  inspectFiles(log)
-  unlinkSync(log)
-}
-
-/**
- * Post-close cleanup of superseded generations so none can become current on
- * a later open. `session.lock` and its directory are deliberately preserved:
- * DSH keys flock exclusion to a stable inode that is never unlinked.
- * @returns {boolean} true when no generation log remains.
- */
-export function cleanupGenerations(log) {
-  const dir = dirname(log)
-  let ok = true
-  try {
-    for (const name of readdirSync(dir)) {
-      if (name === basename(log) || name === LOCK_NAME || !LOG_NAME.test(name)) continue
-      try {
-        const file = lstatSync(join(dir, name))
-        if (!file.isFile() || file.nlink !== 1) { ok = false; continue }
-        unlinkSync(join(dir, name))
-      } catch {
-        ok = false
-      }
-    }
-  } catch {
-    return false
-  }
-  return ok
 }
