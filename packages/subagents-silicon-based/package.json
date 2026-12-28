@@ -1,6 +1,6 @@
 {
   "name": "subagents-silicon-based",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "[硅基]更好的子智能体，为新建和继承对话的子智能体提供自定义模板、提示词、模型与权限。",
   "license": "MIT",
   "repository": {

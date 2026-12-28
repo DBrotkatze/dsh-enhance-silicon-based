@@ -1,6 +1,6 @@
 {
   "name": "workspace-relink-silicon-based",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "[硅基]工作区重连，文件夹移动后自动找回并继续使用原会话。",
   "license": "MIT",
   "repository": {
@@ -35,7 +35,7 @@
     "relink"
   ],
   "engines": {
-    "dsh": "^0.4.0-alpha.1"
+    "dsh": "^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {

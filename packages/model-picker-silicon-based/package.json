@@ -1,6 +1,6 @@
 {
   "name": "model-picker-silicon-based",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "[硅基]模型选择器，在输入框分栏搜索和切换模型，调整思考强度。",
   "license": "MIT",
   "repository": {

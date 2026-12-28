@@ -123,7 +123,7 @@ for (const pkg of expected) {
   }
   console.log(`\n## ${pkg.name}`)
   check('package name 统一', manifest.name === pkg.name, manifest.name)
-  check('版本为 1.14.0', manifest.version === '1.14.0', manifest.version)
+  check('版本为 1.15.0', manifest.version === '1.15.0', manifest.version)
   check(`DSH 基线为 ${DSH_VERSION}`, manifest.engines?.dsh === `^${DSH_VERSION}`, manifest.engines?.dsh)
   check('锁文件中的 DSH 基线与插件一致', lock.packages[`packages/${pkg.dir}`]?.engines?.dsh === manifest.engines?.dsh)
   check('每个包都可以独立作为 bundle',
